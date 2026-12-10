@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>現場表演音控台</title>
+  <title>現場表演音控台（Google Drive 雲端＋本機雙軌版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -113,11 +113,11 @@
           </label>
           <input id="localFileInput" type="file" accept="audio/*" multiple class="hidden" />
 
-          <button id="preloadBtn" class="text-xs bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg text-white font-medium transition">
+          <button id="preloadBtn" class="text-xs bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg text-white font-bold transition shadow">
             ⚡ 預載雲端音檔
           </button>
           <button id="refreshBtn" class="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-slate-300 transition">
-            🔄 同步雲端
+            🔄 同步歌單
           </button>
           <button id="clearLocalBtn" class="text-xs bg-slate-800 hover:bg-rose-900/60 hover:text-rose-200 px-2.5 py-1.5 rounded-lg text-slate-400 transition hidden">
             🗑️ 清空本機
@@ -144,6 +144,8 @@
     <div class="max-w-6xl mx-auto flex items-center justify-between gap-4 pt-3 pb-1">
       <div id="categoryBar" class="flex items-center gap-2 overflow-x-auto"></div>
       <div class="hidden xl:flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
+        <span>建議開場前先點「⚡ 預載雲端音檔」確保 0 延遲</span>
+        <span>|</span>
         <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Space</kbd> 暫停</span>
         <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">F</kbd> 2秒淡出</span>
         <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Esc</kbd> 全停</span>
@@ -187,7 +189,7 @@
             <div id="playerTitle" class="font-bold text-sm sm:text-base truncate text-white">點擊上方按鈕或按快捷鍵觸發</div>
           </div>
           <div id="playerUrlDisplay" class="text-[11px] font-mono text-amber-300/90 truncate mt-0.5 select-all">
-            讀取路徑：尚未觸發任何曲目
+            讀取來源：尚未觸發任何曲目
           </div>
         </div>
 
@@ -227,6 +229,7 @@
     let fadeTimer = null;
     let currentFadeMultiplier = 1.0;
 
+    // 記憶體音訊快取池（存放 Google Drive 與預載後的 Blob URL）
     const preloadedCache = new Map();
     const AUTO_HOTKEYS = ['1','2','3','4','5','6','7','8','9','0','Q','W','E','R','T','Y','A','S','D','G','H','Z','X','C','V','B'];
     const LOCAL_COLORS = ['emerald', 'sky', 'purple', 'amber', 'red'];
@@ -267,15 +270,24 @@
       slate:   'bg-slate-900 border-slate-700 hover:border-slate-500 text-slate-100'
     };
 
-    // 自動修正常見 GitHub 網址貼錯格式
+    // 提取 Google Drive File ID
+    function extractDriveFileId(url) {
+      if (!url) return '';
+      const str = String(url).trim();
+      if (str.includes('drive.google.com') || str.includes('docs.google.com')) {
+        const match = str.match(/[-\w]{25,}/);
+        return match ? match[0] : '';
+      }
+      return '';
+    }
+
+    // 自動修正常見 GitHub 網址格式
     function normalizeAudioUrl(raw) {
       let url = String(raw || '').trim();
       if (!url) return '';
-      // 將 github.com/user/repo/blob/branch/path 轉為 raw.githubusercontent.com
       if (url.includes('github.com/') && url.includes('/blob/')) {
         url = url.replace('https://github.com/', 'https://raw.githubusercontent.com/').replace('/blob/', '/');
       }
-      // 若誤填 DJ/music/... 且目前網域已在 /DJ/ 下，自動去除重複前綴
       if (url.startsWith('DJ/') && window.location.pathname.startsWith('/DJ')) {
         url = url.slice(3);
       }
@@ -353,6 +365,7 @@
             artist: rec.artist || '電腦本機音檔',
             categories: ['本機匯入'],
             audioUrl: URL.createObjectURL(rec.blob),
+            driveFileId: '',
             hotkey: rec.hotkey || '',
             color: rec.color || 'emerald',
             loop: !!rec.loop,
@@ -411,6 +424,7 @@
           artist: `本機檔案 (${(file.size / 1024 / 1024).toFixed(1)} MB)`,
           categories: ['本機匯入'],
           audioUrl: URL.createObjectURL(file),
+          driveFileId: '',
           hotkey,
           color,
           loop: false,
@@ -538,12 +552,17 @@
           const res = await fetch(GAS_API_URL);
           const data = await res.json();
           if (data.status === 'success') {
-            cloudTracks = (data.tracks || []).map(t => ({
-              ...t,
-              audioUrl: normalizeAudioUrl(t.audioUrl),
-              cueStart: Number(t.cueStart) || 0,
-              fadeIn: Number(t.fadeIn) || 0
-            }));
+            cloudTracks = (data.tracks || []).map(t => {
+              const rawUrl = String(t.audioUrl || '').trim();
+              const driveId = t.driveFileId || extractDriveFileId(rawUrl);
+              return {
+                ...t,
+                audioUrl: driveId ? rawUrl : normalizeAudioUrl(rawUrl),
+                driveFileId: driveId,
+                cueStart: Number(t.cueStart) || 0,
+                fadeIn: Number(t.fadeIn) || 0
+              };
+            });
           } else {
             errorBannerEl.textContent = `⚠️ Google Sheets API 回傳錯誤：${data.message || '未知錯誤'}`;
             errorBannerEl.classList.remove('hidden');
@@ -614,9 +633,11 @@
       filteredTracks.forEach(track => {
         const isPlaying = currentTrack && currentTrack.id === track.id && !audio.paused;
         const colorStyle = COLOR_MAP[track.color] || COLOR_MAP.slate;
+        const cacheKey = track.driveFileId || track.audioUrl;
+        const isCached = track.isLocal || preloadedCache.has(cacheKey);
 
         const pad = document.createElement('div');
-        pad.className = `relative p-3.5 rounded-xl border-2 text-left flex flex-col justify-between min-h-[146px] cursor-pointer transition active:scale-95 ${colorStyle} ${
+        pad.className = `relative p-3.5 rounded-xl border-2 text-left flex flex-col justify-between min-h-[148px] cursor-pointer transition active:scale-95 ${colorStyle} ${
           isPlaying ? 'playing-pad ring-2 ring-sky-400 border-sky-400' : ''
         }`;
         pad.onclick = () => triggerTrack(track);
@@ -624,9 +645,20 @@
         const topBar = document.createElement('div');
         topBar.className = 'w-full flex items-center justify-between gap-1.5';
 
+        const leftBadges = document.createElement('div');
+        leftBadges.className = 'flex items-center gap-1.5';
+
         const hotkeyBadge = document.createElement('span');
         hotkeyBadge.className = 'px-2 py-0.5 text-xs font-mono font-bold rounded bg-black/50 border border-white/25 text-white';
         hotkeyBadge.textContent = track.hotkey || '無按鍵';
+        leftBadges.appendChild(hotkeyBadge);
+
+        if (isCached) {
+          const readyBadge = document.createElement('span');
+          readyBadge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-medium';
+          readyBadge.textContent = '⚡就緒';
+          leftBadges.appendChild(readyBadge);
+        }
 
         const rightControls = document.createElement('div');
         rightControls.className = 'flex items-center gap-1';
@@ -665,15 +697,19 @@
           rightControls.appendChild(delBtn);
         }
 
-        topBar.appendChild(hotkeyBadge);
+        topBar.appendChild(leftBadges);
         topBar.appendChild(rightControls);
+
+        const sourceLabel = track.isLocal
+          ? '💻 本機'
+          : (track.driveFileId ? '☁️ Drive雲端' : '🌐 網頁直連');
 
         const infoDiv = document.createElement('div');
         infoDiv.className = 'mt-2 w-full';
         infoDiv.innerHTML = `
           <div class="font-bold text-sm sm:text-base leading-snug line-clamp-1">${track.title}</div>
           <div class="flex items-center gap-2 text-[10px] font-mono opacity-80 mt-1">
-            <span>${track.isLocal ? '💻 本機' : '☁️ 雲端'}</span>
+            <span>${sourceLabel}</span>
             <span>|</span>
             <span>⏭ ${track.cueStart > 0 ? formatTime(track.cueStart) : '0:00'}</span>
             <span>|</span>
@@ -686,7 +722,10 @@
 
         const urlText = document.createElement('div');
         urlText.title = track.audioUrl || '未設定網址';
-        if (track.audioUrl) {
+        if (track.driveFileId) {
+          urlText.className = 'text-[10px] font-mono text-sky-300 bg-black/35 px-1.5 py-0.5 rounded truncate flex-1 select-all';
+          urlText.textContent = `Drive ID: ${track.driveFileId}`;
+        } else if (track.audioUrl) {
           urlText.className = 'text-[10px] font-mono text-amber-200/90 bg-black/35 px-1.5 py-0.5 rounded truncate flex-1 select-all';
           urlText.textContent = track.audioUrl;
         } else {
@@ -702,9 +741,9 @@
           testLink.href = track.audioUrl;
           testLink.target = '_blank';
           testLink.rel = 'noopener noreferrer';
-          testLink.title = '在新分頁開啟此網址測試是否能播放';
+          testLink.title = '在新分頁開啟原始連結';
           testLink.className = 'text-[10px] px-1.5 py-0.5 rounded bg-white/10 hover:bg-sky-500 hover:text-slate-950 text-slate-200 shrink-0 transition';
-          testLink.textContent = '↗測試';
+          testLink.textContent = '↗原檔';
           testLink.onclick = (e) => e.stopPropagation();
           urlBox.appendChild(testLink);
         }
@@ -716,7 +755,7 @@
       });
     }
 
-    // ================= 播放、Cue 點跳轉與比例式淡入／淡出引擎 =================
+    // ================= 播放、Google Drive 串流解碼與淡入／淡出引擎 =================
     function applyOutputVolume() {
       const master = parseFloat(masterVolumeInput.value);
       audio.volume = Math.max(0, Math.min(1, master * currentFadeMultiplier));
@@ -772,57 +811,87 @@
       }, stepTime);
     }
 
-    function triggerTrack(track) {
+    // 解析並快取可播放的音訊網址（自動支援 Google Drive 轉 Blob）
+    async function resolvePlayableUrl(track) {
+      if (track.isLocal) return track.audioUrl;
+
+      const cacheKey = track.driveFileId || track.audioUrl;
+      if (preloadedCache.has(cacheKey)) {
+        return preloadedCache.get(cacheKey);
+      }
+
+      if (track.driveFileId) {
+        statusBadge.textContent = '讀取 Drive 中...';
+        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-indigo-600 text-white font-bold animate-pulse shrink-0';
+
+        const res = await fetch(`${GAS_API_URL}?action=getAudio&fileId=${encodeURIComponent(track.driveFileId)}`);
+        const data = await res.json();
+        if (data.status !== 'success' || !data.dataUrl) {
+          throw new Error(data.message || 'Apps Script 無法讀取此雲端檔案，請確認 Code.gs 已更新並重新部署');
+        }
+        const blobRes = await fetch(data.dataUrl);
+        const blob = await blobRes.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        preloadedCache.set(cacheKey, blobUrl);
+        return blobUrl;
+      }
+
+      return normalizeAudioUrl(track.audioUrl);
+    }
+
+    async function triggerTrack(track) {
       if (!track) return;
       clearFadeTimer();
       currentTrack = track;
 
-      const rawUrl = normalizeAudioUrl(track.audioUrl);
-      playerUrlDisplay.textContent = `讀取路徑：${rawUrl || '（空值 - 請檢查 Google Sheets E 欄）'}`;
+      document.getElementById('playerTitle').textContent =
+        `${track.hotkey ? `[${track.hotkey}] ` : ''}${track.title}`;
+
+      const displaySource = track.driveFileId
+        ? `Google Drive (ID: ${track.driveFileId})`
+        : normalizeAudioUrl(track.audioUrl);
+      playerUrlDisplay.textContent = `讀取來源：${displaySource || '（空值 - 請檢查 Google Sheets E 欄）'}`;
       playerUrlDisplay.className = 'text-[11px] font-mono text-amber-300/90 truncate mt-0.5 select-all';
 
-      if (!rawUrl) {
-        document.getElementById('playerTitle').textContent = track.title;
+      if (!track.driveFileId && !displaySource) {
         statusBadge.textContent = '網址為空';
         statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0';
         return;
       }
 
-      isCurrentLoop = !!track.loop;
-      audio.loop = isCurrentLoop && !(track.cueStart > 0);
+      try {
+        const targetSrc = await resolvePlayableUrl(track);
+        isCurrentLoop = !!track.loop;
+        audio.loop = isCurrentLoop && !(track.cueStart > 0);
 
-      const targetSrc = preloadedCache.get(rawUrl) || rawUrl;
-      const cueSec = Number(track.cueStart) || 0;
-      const fadeInSec = Number(track.fadeIn) || 0;
+        const cueSec = Number(track.cueStart) || 0;
+        const fadeInSec = Number(track.fadeIn) || 0;
 
-      audio.onerror = () => {
+        audio.onerror = () => {
+          statusBadge.textContent = '載入失敗';
+          statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0';
+          playerUrlDisplay.textContent = `❌ 無法解碼或讀取音檔：${displaySource}`;
+          playerUrlDisplay.className = 'text-[11px] font-mono text-rose-400 truncate mt-0.5 select-all';
+          renderPads();
+        };
+
+        if (audio.src !== targetSrc) {
+          audio.src = targetSrc;
+        }
+
+        startFadeIn(fadeInSec);
+        await audio.play();
+
+        if (cueSec > 0 && (!audio.duration || cueSec < audio.duration)) {
+          audio.currentTime = cueSec;
+        }
+        updatePlayerUI();
+        renderPads();
+      } catch (err) {
         statusBadge.textContent = '載入失敗';
         statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0';
-        playerUrlDisplay.textContent = `❌ 無法讀取音檔（請點卡片「↗測試」確認是否為 404）：${targetSrc}`;
+        playerUrlDisplay.textContent = `❌ 錯誤：${err.message}`;
         playerUrlDisplay.className = 'text-[11px] font-mono text-rose-400 truncate mt-0.5 select-all';
-        renderPads();
-      };
-
-      if (audio.src !== targetSrc) {
-        audio.src = targetSrc;
-      }
-
-      startFadeIn(fadeInSec);
-      const playPromise = audio.play();
-
-      if (playPromise !== undefined) {
-        playPromise.then(() => {
-          if (cueSec > 0 && (!audio.duration || cueSec < audio.duration)) {
-            audio.currentTime = cueSec;
-          }
-          updatePlayerUI();
-          renderPads();
-        }).catch(err => {
-          statusBadge.textContent = '播放失敗';
-          statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0';
-          playerUrlDisplay.textContent = `❌ 錯誤 (${err.name})：${targetSrc}`;
-          playerUrlDisplay.className = 'text-[11px] font-mono text-rose-400 truncate mt-0.5 select-all';
-        });
       }
     }
 
@@ -895,6 +964,7 @@
       }
     });
 
+    // 一鍵預載所有 Google Drive 與雲端音檔至記憶體
     document.getElementById('preloadBtn').onclick = async (e) => {
       if (cloudTracks.length === 0) {
         alert('目前沒有雲端歌單曲目（本機匯入的音檔已具備 0 延遲播放，無需預載）。');
@@ -902,18 +972,35 @@
       }
       const btn = e.target;
       btn.disabled = true;
-      let count = 0;
-      for (const track of cloudTracks) {
-        if (!track.audioUrl || preloadedCache.has(track.audioUrl)) { count++; continue; }
-        btn.textContent = `⏳ 預載中 (${count}/${cloudTracks.length})...`;
+      let successCount = 0;
+
+      for (let i = 0; i < cloudTracks.length; i++) {
+        const track = cloudTracks[i];
+        btn.textContent = `⏳ 預載中 (${i + 1}/${cloudTracks.length})...`;
         try {
-          const res = await fetch(track.audioUrl);
-          const blob = await res.blob();
-          preloadedCache.set(track.audioUrl, URL.createObjectURL(blob));
-        } catch (err) {}
-        count++;
+          if (track.driveFileId) {
+            await resolvePlayableUrl(track);
+            successCount++;
+          } else if (track.audioUrl) {
+            if (!preloadedCache.has(track.audioUrl)) {
+              const res = await fetch(track.audioUrl);
+              if (res.ok) {
+                const blob = await res.blob();
+                preloadedCache.set(track.audioUrl, URL.createObjectURL(blob));
+                successCount++;
+              }
+            } else {
+              successCount++;
+            }
+          }
+          renderPads();
+        } catch (err) {
+          console.warn('預載失敗:', track.title, err);
+        }
       }
-      btn.textContent = `✅ 雲端已預載`;
+
+      btn.textContent = `✅ 已預載 (${successCount}/${cloudTracks.length})`;
+      btn.classList.replace('bg-indigo-600', 'bg-emerald-700');
       btn.disabled = false;
     };
 
