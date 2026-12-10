@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>現場表演音控台（Cue 點＋自動淡入版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 9999px; }
+    input[type="range"] { accent-color: #38bdf8; }
+    @keyframes pulse-border {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7); }
+      50% { box-shadow: 0 0 0 6px rgba(56, 189, 248, 0); }
+    }
+    .playing-pad { animation: pulse-border 1.5s infinite; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col select-none">
+
+  <!-- 全畫面拖曳匯入提示遮罩 -->
+  <div id="dropOverlay" class="fixed inset-0 z-50 bg-sky-950/90 backdrop-blur-sm border-4 border-dashed border-sky-400 hidden flex-col items-center justify-center pointer-events-none">
+    <div class="text-5xl mb-3">📂</div>
+    <div class="text-xl font-bold text-white">放開滑鼠即可匯入音檔</div>
+    <div class="text-sm text-sky-300 mt-1">支援 MP3、WAV、M4A、OGG 等格式（自動儲存於本機）</div>
+  </div>
+
+  <!-- 單曲 Cue 點與淡入設定視窗 (Modal) -->
+  <div id="editModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+        <h2 class="text-base font-bold text-white flex items-center gap-2">
+          <span>⚙️</span> 單曲音控設定
+        </h2>
+        <button id="closeModalBtn" class="text-slate-400 hover:text-white text-lg px-2">✕</button>
+      </div>
+
+      <div class="space-y-4 text-sm">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">曲目顯示名稱</label>
+          <input id="editTitle" type="text" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-400" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">觸發快捷鍵（單一英數字）</label>
+            <input id="editHotkey" type="text" maxlength="1" placeholder="例如 1 或 Q" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono uppercase focus:outline-none focus:border-sky-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">卡片顏色</label>
+            <select id="editColor" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-sky-400">
+              <option value="emerald">翡翠綠（背景 / 進場）</option>
+              <option value="sky">天空藍（標準曲目）</option>
+              <option value="amber">琥珀橘（頒獎 / 轉場）</option>
+              <option value="red">玫瑰紅（高潮 / 緊急）</option>
+              <option value="purple">紫羅蘭（互動 / 音效）</option>
+              <option value="slate">深岩灰（預設）</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Cue 點設定區 -->
+        <div class="bg-slate-800/60 border border-slate-700/80 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-sky-300">⏭ 指定起始時間（Cue 點）</label>
+            <button id="captureCurrentCueBtn" type="button" class="text-[11px] bg-sky-600/30 hover:bg-sky-600/50 text-sky-300 border border-sky-500/40 px-2 py-0.5 rounded transition">
+              📍 抓取目前播放秒數
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="editCueStart" type="text" placeholder="0 或 1:15" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono focus:outline-none focus:border-sky-400" />
+            <span class="text-xs text-slate-400 shrink-0">輸入秒數 (如 45) 或 分:秒 (1:15)</span>
+          </div>
+        </div>
+
+        <!-- 自動淡入設定區 -->
+        <div class="bg-slate-800/60 border border-slate-700/80 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-emerald-300">📈 自動淡入時間（Fade In）</label>
+            <span id="editFadeInLabel" class="text-xs font-mono text-emerald-400 font-bold">0 秒（立即全音量）</span>
+          </div>
+          <input id="editFadeIn" type="range" min="0" max="8" step="0.5" value="0" class="w-full h-1.5 cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-slate-500 font-mono">
+            <span>0s</span><span>2s</span><span>4s</span><span>6s</span><span>8s</span>
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 cursor-pointer pt-1">
+          <input id="editLoop" type="checkbox" class="w-4 h-4 rounded accent-sky-500" />
+          <span class="text-xs text-slate-200">播畢後自動循環（Loop 模式，會回到 Cue 起點重播）</span>
+        </label>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 mt-6 pt-3 border-t border-slate-800">
+        <button id="cancelModalBtn" class="px-4 py-2 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300">取消</button>
+        <button id="saveModalBtn" class="px-4 py-2 rounded-lg text-xs bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 頂部音控狀態與工具列 -->
+  <header class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-6xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h1 class="text-base sm:text-lg font-bold tracking-wider text-white">現場表演音控台</h1>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="localFileInput" class="cursor-pointer text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-white font-bold transition flex items-center gap-1 shadow">
+            <span>📁 匯入電腦音檔</span>
+          </label>
+          <input id="localFileInput" type="file" accept="audio/*" multiple class="hidden" />
+
+          <button id="preloadBtn" class="text-xs bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg text-white font-medium transition">
+            ⚡ 預載雲端音檔
+          </button>
+          <button id="refreshBtn" class="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-slate-300 transition">
+            🔄 同步雲端
+          </button>
+          <button id="clearLocalBtn" class="text-xs bg-slate-800 hover:bg-rose-900/60 hover:text-rose-200 px-2.5 py-1.5 rounded-lg text-slate-400 transition hidden">
+            🗑️ 清空本機
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
+          <span class="text-xs text-slate-400">主音量</span>
+          <input id="masterVolume" type="range" min="0" max="1" step="0.05" value="1" class="w-20 sm:w-24 h-1.5 cursor-pointer" />
+          <span id="volumeLabel" class="text-xs font-mono w-9 text-right text-sky-400">100%</span>
+        </div>
+
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="篩選曲目或快捷鍵..."
+          class="flex-1 sm:w-44 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-sky-400"
+        />
+      </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4 pt-3 pb-1">
+      <div id="categoryBar" class="flex items-center gap-2 overflow-x-auto"></div>
+      <div class="hidden xl:flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
+        <span>點擊卡片右上角 <b class="text-slate-200">⚙️</b> 可設副歌 Cue 點與淡入</span>
+        <span>|</span>
+        <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Space</kbd> 暫停</span>
+        <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">F</kbd> 2秒淡出</span>
+        <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Esc</kbd> 全停</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區：音控快捷鍵墊 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-4 pb-40">
+    <div id="loadingState" class="text-center py-12 text-slate-400 text-sm">
+      正在載入歌單...
+    </div>
+
+    <div id="emptyGuide" class="hidden border-2 border-dashed border-slate-800 rounded-2xl p-10 text-center my-4">
+      <div class="text-4xl mb-3">🎛️</div>
+      <div class="text-base font-bold text-slate-200">目前尚無曲目</div>
+      <p class="text-xs text-slate-400 mt-1 mb-4">點擊上方「📁 匯入電腦音檔」或直接將 MP3 / WAV 檔案拖曳到此畫面即可開始音控</p>
+      <label for="localFileInput" class="cursor-pointer inline-block text-xs bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-lg text-white font-bold">
+        立即選取電腦音檔
+      </label>
+    </div>
+
+    <div id="padGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 hidden"></div>
+  </main>
+
+  <!-- 底部專業音控主控台 -->
+  <footer class="fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur border-t border-slate-800 px-4 py-3 shadow-2xl">
+    <div class="max-w-6xl mx-auto flex flex-col gap-2.5">
+      <div class="flex items-center gap-3 text-xs">
+        <span id="currentTime" class="w-11 text-right font-mono text-slate-400">0:00</span>
+        <input id="progressBar" type="range" min="0" max="100" value="0" class="flex-1 h-2 bg-slate-700 rounded-lg cursor-pointer" />
+        <span id="remainingTime" class="w-14 font-mono text-amber-400 font-semibold">-0:00</span>
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span id="statusBadge" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium">待命中</span>
+            <div id="playerTitle" class="font-bold text-sm sm:text-base truncate text-white">點擊上方按鈕或按快捷鍵觸發</div>
+          </div>
+          <div id="playerSub" class="text-xs text-slate-400 truncate mt-0.5">播完即停模式（除非該曲設定循環）</div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="loopToggleBtn" class="px-2.5 py-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700">
+            單次播放
+          </button>
+          <button id="playPauseBtn" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm transition">
+            ▶ 播放
+          </button>
+          <button id="fadeOutBtn" class="px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 font-bold text-xs sm:text-sm transition">
+            📉 淡出 (F)
+          </button>
+          <button id="stopAllBtn" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm shadow-lg transition">
+            ⏹ 全停 (Esc)
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <audio id="audioPlayer" preload="auto"></audio>
+
+  <script>
+    // 若有 Google Apps Script 部署網址可填入此處；留空則純使用本機匯入模式
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz3suo2eXb9JddfU5BktEguILD2En3ib6JV_v6AA0DcvbWPTCRWWbMrV4tVFIFWO8T2fA/exec';
+
+    let cloudTracks = [];
+    let localTracks = [];
+    let allTracks = [];
+    let filteredTracks = [];
+    let currentCategory = '全部';
+    let currentTrack = null;
+    let editingTrack = null;
+    let isCurrentLoop = false;
+
+    // 淡入／淡出音量倍數控制（0.0 ~ 1.0），確保與主音量滑桿相容
+    let fadeTimer = null;
+    let currentFadeMultiplier = 1.0;
+
+    const preloadedCache = new Map();
+    const AUTO_HOTKEYS = ['1','2','3','4','5','6','7','8','9','0','Q','W','E','R','T','Y','A','S','D','G','H','Z','X','C','V','B'];
+    const LOCAL_COLORS = ['emerald', 'sky', 'purple', 'amber', 'red'];
+
+    const audio = document.getElementById('audioPlayer');
+    const padGridEl = document.getElementById('padGrid');
+    const categoryBarEl = document.getElementById('categoryBar');
+    const loadingStateEl = document.getElementById('loadingState');
+    const emptyGuideEl = document.getElementById('emptyGuide');
+    const searchInput = document.getElementById('searchInput');
+    const masterVolumeInput = document.getElementById('masterVolume');
+    const volumeLabel = document.getElementById('volumeLabel');
+    const progressBar = document.getElementById('progressBar');
+    const currentTimeEl = document.getElementById('currentTime');
+    const remainingTimeEl = document.getElementById('remainingTime');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const loopToggleBtn = document.getElementById('loopToggleBtn');
+    const statusBadge = document.getElementById('statusBadge');
+    const clearLocalBtn = document.getElementById('clearLocalBtn');
+
+    // Modal DOM
+    const editModal = document.getElementById('editModal');
+    const editTitle = document.getElementById('editTitle');
+    const editHotkey = document.getElementById('editHotkey');
+    const editColor = document.getElementById('editColor');
+    const editCueStart = document.getElementById('editCueStart');
+    const editFadeIn = document.getElementById('editFadeIn');
+    const editFadeInLabel = document.getElementById('editFadeInLabel');
+    const editLoop = document.getElementById('editLoop');
+
+    const COLOR_MAP = {
+      red:     'bg-rose-950/60 border-rose-500/50 hover:border-rose-400 text-rose-100',
+      amber:   'bg-amber-950/60 border-amber-500/50 hover:border-amber-400 text-amber-100',
+      emerald: 'bg-emerald-950/60 border-emerald-500/50 hover:border-emerald-400 text-emerald-100',
+      sky:     'bg-sky-950/60 border-sky-500/50 hover:border-sky-400 text-sky-100',
+      purple:  'bg-purple-950/60 border-purple-500/50 hover:border-purple-400 text-purple-100',
+      slate:   'bg-slate-900 border-slate-700 hover:border-slate-500 text-slate-100'
+    };
+
+    // ================= 時間格式轉換工具 =================
+    function parseTimeToSeconds(val) {
+      if (!val && val !== 0) return 0;
+      const str = String(val).trim();
+      if (str.includes(':')) {
+        const parts = str.split(':').map(Number);
+        if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+          return Math.max(0, parts[0] * 60 + parts[1]);
+        }
+      }
+      const num = parseFloat(str);
+      return isNaN(num) ? 0 : Math.max(0, num);
+    }
+
+    function formatTime(sec) {
+      if (isNaN(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    // ================= IndexedDB 本機音檔持久化 =================
+    const DB_NAME = 'SoundboardLocalDB_v2';
+    const STORE_NAME = 'local_tracks';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveLocalTrackToDB(track) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put({
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          hotkey: track.hotkey,
+          color: track.color,
+          loop: !!track.loop,
+          cueStart: Number(track.cueStart) || 0,
+          fadeIn: Number(track.fadeIn) || 0,
+          blob: track.blob
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadLocalTracksFromDB() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => {
+          const records = req.result || [];
+          localTracks = records.map(rec => ({
+            id: rec.id,
+            title: rec.title,
+            artist: rec.artist || '電腦本機音檔',
+            categories: ['本機匯入'],
+            audioUrl: URL.createObjectURL(rec.blob),
+            hotkey: rec.hotkey || '',
+            color: rec.color || 'emerald',
+            loop: !!rec.loop,
+            cueStart: Number(rec.cueStart) || 0,
+            fadeIn: Number(rec.fadeIn) || 0,
+            isLocal: true,
+            blob: rec.blob
+          }));
+          resolve();
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function deleteLocalTrackFromDB(id) {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    async function clearAllLocalDB() {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    // ================= 處理電腦音檔匯入 =================
+    function getNextAvailableHotkey(existingTracks) {
+      const used = new Set(existingTracks.map(t => t.hotkey).filter(Boolean));
+      return AUTO_HOTKEYS.find(k => !used.has(k)) || '';
+    }
+
+    async function handleFilesImport(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(f.name));
+      if (files.length === 0) {
+        alert('請選擇有效的音訊檔案（MP3、WAV、M4A 等）');
+        return;
+      }
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+        const id = 'local_' + Date.now() + '_' + i;
+        const hotkey = getNextAvailableHotkey([...cloudTracks, ...localTracks]);
+        const color = LOCAL_COLORS[localTracks.length % LOCAL_COLORS.length];
+
+        const newTrack = {
+          id,
+          title: cleanTitle,
+          artist: `本機檔案 (${(file.size / 1024 / 1024).toFixed(1)} MB)`,
+          categories: ['本機匯入'],
+          audioUrl: URL.createObjectURL(file),
+          hotkey,
+          color,
+          loop: false,
+          cueStart: 0,
+          fadeIn: 0,
+          isLocal: true,
+          blob: file
+        };
+
+        await saveLocalTrackToDB(newTrack);
+        localTracks.push(newTrack);
+      }
+
+      syncAllTracks();
+    }
+
+    document.getElementById('localFileInput').onchange = (e) => {
+      handleFilesImport(e.target.files);
+      e.target.value = '';
+    };
+
+    const dropOverlay = document.getElementById('dropOverlay');
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropOverlay.classList.remove('hidden');
+      dropOverlay.classList.add('flex');
+    });
+    window.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget === null) {
+        dropOverlay.classList.add('hidden');
+        dropOverlay.classList.remove('flex');
+      }
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropOverlay.classList.add('hidden');
+      dropOverlay.classList.remove('flex');
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        handleFilesImport(e.dataTransfer.files);
+      }
+    });
+
+    clearLocalBtn.onclick = async () => {
+      if (!confirm('確定要清空所有從電腦匯入的本機音檔嗎？')) return;
+      await clearAllLocalDB();
+      localTracks = [];
+      if (currentTrack && currentTrack.isLocal) stopAllImmediate();
+      syncAllTracks();
+    };
+
+    // ================= 單曲設定視窗 (Modal) =================
+    function openEditModal(track) {
+      editingTrack = track;
+      editTitle.value = track.title;
+      editHotkey.value = track.hotkey || '';
+      editColor.value = track.color || 'slate';
+      editCueStart.value = track.cueStart > 0 ? formatTime(track.cueStart) : '0';
+      editFadeIn.value = track.fadeIn || 0;
+      editFadeInLabel.textContent = track.fadeIn > 0 ? `${track.fadeIn} 秒淡入` : '0 秒（立即全音量）';
+      editLoop.checked = !!track.loop;
+
+      editModal.classList.remove('hidden');
+      editModal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      editingTrack = null;
+      editModal.classList.add('hidden');
+      editModal.classList.remove('flex');
+    }
+
+    editFadeIn.oninput = (e) => {
+      const val = parseFloat(e.target.value);
+      editFadeInLabel.textContent = val > 0 ? `${val} 秒淡入` : '0 秒（立即全音量）';
+    };
+
+    // 一鍵抓取目前正在播放的秒數作為 Cue 點
+    document.getElementById('captureCurrentCueBtn').onclick = () => {
+      if (!currentTrack || currentTrack.id !== editingTrack.id) {
+        alert('請先點擊播放此曲目，聽到想要開始的段落後再點擊抓取！');
+        return;
+      }
+      const sec = Math.floor(audio.currentTime * 10) / 10;
+      editCueStart.value = formatTime(sec);
+    };
+
+    document.getElementById('saveModalBtn').onclick = async () => {
+      if (!editingTrack) return;
+      const newKey = editHotkey.value.trim().toUpperCase().slice(0, 1);
+      if (newKey === 'F') {
+        alert('F 鍵保留給「淡出功能」，請選擇其他按鍵！');
+        return;
+      }
+
+      editingTrack.title = editTitle.value.trim() || '未命名曲目';
+      editingTrack.hotkey = newKey;
+      editingTrack.color = editColor.value;
+      editingTrack.cueStart = parseTimeToSeconds(editCueStart.value);
+      editingTrack.fadeIn = Math.max(0, parseFloat(editFadeIn.value) || 0);
+      editingTrack.loop = editLoop.checked;
+
+      if (editingTrack.isLocal) {
+        await saveLocalTrackToDB(editingTrack);
+      }
+
+      if (currentTrack && currentTrack.id === editingTrack.id) {
+        isCurrentLoop = editingTrack.loop;
+        updatePlayerUI();
+      }
+
+      closeEditModal();
+      renderPads();
+    };
+
+    document.getElementById('closeModalBtn').onclick = closeEditModal;
+    document.getElementById('cancelModalBtn').onclick = closeEditModal;
+
+    // ================= 歌單整合與渲染 =================
+    async function initApp() {
+      loadingStateEl.classList.remove('hidden');
+      await loadLocalTracksFromDB();
+
+      if (GAS_API_URL && GAS_API_URL.startsWith('http')) {
+        try {
+          const res = await fetch(GAS_API_URL);
+          const data = await res.json();
+          if (data.status === 'success') {
+            cloudTracks = data.tracks.map(t => ({
+              ...t,
+              cueStart: Number(t.cueStart) || 0,
+              fadeIn: Number(t.fadeIn) || 0
+            }));
+          }
+        } catch (err) {
+          console.warn('雲端歌單載入失敗，僅顯示本機音檔');
+        }
+      }
+      syncAllTracks();
+    }
+
+    function syncAllTracks() {
+      allTracks = [...localTracks, ...cloudTracks];
+      clearLocalBtn.classList.toggle('hidden', localTracks.length === 0);
+      renderCategories();
+      applyFilter();
+    }
+
+    function renderCategories() {
+      const categorySet = new Set(['全部']);
+      allTracks.forEach(t => t.categories.forEach(c => categorySet.add(c)));
+      if (!categorySet.has(currentCategory)) currentCategory = '全部';
+
+      categoryBarEl.innerHTML = '';
+      categorySet.forEach(cat => {
+        const btn = document.createElement('button');
+        const isActive = cat === currentCategory;
+        btn.className = `px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition ${
+          isActive ? 'bg-sky-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+        }`;
+        btn.textContent = cat;
+        btn.onclick = () => {
+          currentCategory = cat;
+          renderCategories();
+          applyFilter();
+        };
+        categoryBarEl.appendChild(btn);
+      });
+    }
+
+    function applyFilter() {
+      const keyword = searchInput.value.trim().toLowerCase();
+      filteredTracks = allTracks.filter(t => {
+        const matchCat = currentCategory === '全部' || t.categories.includes(currentCategory);
+        const matchKeyword = !keyword ||
+          t.title.toLowerCase().includes(keyword) ||
+          t.hotkey.toLowerCase() === keyword;
+        return matchCat && matchKeyword;
+      });
+      renderPads();
+    }
+
+    function renderPads() {
+      loadingStateEl.classList.add('hidden');
+
+      if (allTracks.length === 0) {
+        padGridEl.classList.add('hidden');
+        emptyGuideEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyGuideEl.classList.add('hidden');
+      padGridEl.classList.remove('hidden');
+      padGridEl.innerHTML = '';
+
+      filteredTracks.forEach(track => {
+        const isPlaying = currentTrack && currentTrack.id === track.id && !audio.paused;
+        const colorStyle = COLOR_MAP[track.color] || COLOR_MAP.slate;
+
+        const pad = document.createElement('div');
+        pad.className = `relative p-3.5 rounded-xl border-2 text-left flex flex-col justify-between min-h-[124px] cursor-pointer transition active:scale-95 ${colorStyle} ${
+          isPlaying ? 'playing-pad ring-2 ring-sky-400 border-sky-400' : ''
+        }`;
+        pad.onclick = () => triggerTrack(track);
+
+        // 頂部標籤列
+        const topBar = document.createElement('div');
+        topBar.className = 'w-full flex items-center justify-between gap-1.5';
+
+        const hotkeyBadge = document.createElement('span');
+        hotkeyBadge.className = 'px-2 py-0.5 text-xs font-mono font-bold rounded bg-black/50 border border-white/25 text-white';
+        hotkeyBadge.textContent = track.hotkey || '無按鍵';
+
+        const rightControls = document.createElement('div');
+        rightControls.className = 'flex items-center gap-1';
+
+        if (track.loop) {
+          const loopBadge = document.createElement('span');
+          loopBadge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40';
+          loopBadge.textContent = '🔁';
+          rightControls.appendChild(loopBadge);
+        }
+
+        // 設定按鈕 (開啟 Cue 點與淡入設定 Modal)
+        const gearBtn = document.createElement('button');
+        gearBtn.type = 'button';
+        gearBtn.title = '設定 Cue 起始秒數與自動淡入';
+        gearBtn.className = 'text-xs px-1.5 py-0.5 rounded bg-black/40 hover:bg-sky-500 hover:text-slate-950 text-slate-200 transition';
+        gearBtn.textContent = '⚙️';
+        gearBtn.onclick = (e) => {
+          e.stopPropagation();
+          openEditModal(track);
+        };
+        rightControls.appendChild(gearBtn);
+
+        if (track.isLocal) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.title = '移除此本機音檔';
+          delBtn.className = 'text-[11px] px-1.5 py-0.5 rounded bg-black/40 hover:bg-rose-600 text-slate-300 hover:text-white transition';
+          delBtn.textContent = '✕';
+          delBtn.onclick = async (e) => {
+            e.stopPropagation();
+            await deleteLocalTrackFromDB(track.id);
+            localTracks = localTracks.filter(t => t.id !== track.id);
+            if (currentTrack && currentTrack.id === track.id) stopAllImmediate();
+            syncAllTracks();
+          };
+          rightControls.appendChild(delBtn);
+        }
+
+        topBar.appendChild(hotkeyBadge);
+        topBar.appendChild(rightControls);
+
+        // 中間曲名
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'mt-2 w-full';
+        infoDiv.innerHTML = `
+          <div class="font-bold text-sm sm:text-base leading-snug line-clamp-2">${track.title}</div>
+          <div class="text-[11px] opacity-75 truncate mt-0.5">${track.isLocal ? '💻 ' : '☁️ '}${track.artist}</div>
+        `;
+
+        // 底部 Cue 點與 Fade In 徽章提示
+        const metaRow = document.createElement('div');
+        metaRow.className = 'flex flex-wrap items-center gap-1.5 mt-2 pt-1.5 border-t border-white/10 text-[10px] font-mono';
+
+        const cueTag = document.createElement('span');
+        cueTag.className = track.cueStart > 0
+          ? 'px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-bold'
+          : 'text-slate-400/70';
+        cueTag.textContent = track.cueStart > 0 ? `⏭ 起點 ${formatTime(track.cueStart)}` : '⏭ 0:00';
+
+        const fadeTag = document.createElement('span');
+        fadeTag.className = track.fadeIn > 0
+          ? 'px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 font-bold'
+          : 'text-slate-400/70';
+        fadeTag.textContent = track.fadeIn > 0 ? `📈 淡入 ${track.fadeIn}s` : '📈 無淡入';
+
+        metaRow.appendChild(cueTag);
+        metaRow.appendChild(fadeTag);
+
+        pad.appendChild(topBar);
+        pad.appendChild(infoDiv);
+        pad.appendChild(metaRow);
+        padGridEl.appendChild(pad);
+      });
+    }
+
+    // ================= 播放、Cue 點跳轉與比例式淡入／淡出引擎 =================
+    function applyOutputVolume() {
+      const master = parseFloat(masterVolumeInput.value);
+      audio.volume = Math.max(0, Math.min(1, master * currentFadeMultiplier));
+    }
+
+    function clearFadeTimer() {
+      if (fadeTimer) {
+        clearInterval(fadeTimer);
+        fadeTimer = null;
+      }
+    }
+
+    function startFadeIn(durationSec) {
+      clearFadeTimer();
+      if (!durationSec || durationSec <= 0) {
+        currentFadeMultiplier = 1.0;
+        applyOutputVolume();
+        return;
+      }
+
+      currentFadeMultiplier = 0.0;
+      applyOutputVolume();
+
+      const steps = Math.max(15, Math.round(durationSec * 20));
+      const stepMs = (durationSec * 1000) / steps;
+      let step = 0;
+
+      fadeTimer = setInterval(() => {
+        step++;
+        currentFadeMultiplier = Math.min(1.0, step / steps);
+        applyOutputVolume();
+        if (step >= steps) {
+          clearFadeTimer();
+        }
+      }, stepMs);
+    }
+
+    function fadeOutAndStop(durationMs = 2000) {
+      if (audio.paused) return;
+      clearFadeTimer();
+
+      statusBadge.textContent = '淡出中...';
+      statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-medium';
+
+      const startMult = currentFadeMultiplier;
+      const steps = 25;
+      const stepTime = durationMs / steps;
+      let currentStep = 0;
+
+      fadeTimer = setInterval(() => {
+        currentStep++;
+        currentFadeMultiplier = Math.max(0, startMult * (1 - currentStep / steps));
+        applyOutputVolume();
+
+        if (currentStep >= steps) {
+          stopAllImmediate();
+        }
+      }, stepTime);
+    }
+
+    function triggerTrack(track) {
+      if (!track || !track.audioUrl) return;
+      clearFadeTimer();
+
+      currentTrack = track;
+      isCurrentLoop = !!track.loop;
+      // 若有自訂 Cue 點，交由 onended 跳回 Cue 點，避免原生 loop 回到 0:00
+      audio.loop = isCurrentLoop && !(track.cueStart > 0);
+
+      const targetSrc = preloadedCache.get(track.audioUrl) || track.audioUrl;
+      const cueSec = Number(track.cueStart) || 0;
+      const fadeInSec = Number(track.fadeIn) || 0;
+
+      const startPlaybackAtCue = () => {
+        const safeCue = (audio.duration && cueSec < audio.duration) ? cueSec : 0;
+        audio.currentTime = safeCue;
+        startFadeIn(fadeInSec);
+        audio.play();
+        updatePlayerUI();
+        renderPads();
+      };
+
+      if (audio.src !== targetSrc) {
+        audio.src = targetSrc;
+        audio.onloadedmetadata = () => {
+          audio.onloadedmetadata = null;
+          startPlaybackAtCue();
+        };
+      } else {
+        startPlaybackAtCue();
+      }
+    }
+
+    function stopAllImmediate() {
+      clearFadeTimer();
+      audio.pause();
+      currentFadeMultiplier = 1.0;
+      applyOutputVolume();
+      audio.currentTime = currentTrack ? (Number(currentTrack.cueStart) || 0) : 0;
+      updatePlayerUI();
+      renderPads();
+    }
+
+    function updatePlayerUI() {
+      if (!currentTrack) return;
+      const cueInfo = currentTrack.cueStart > 0 ? ` · 起點 ${formatTime(currentTrack.cueStart)}` : '';
+      const fadeInfo = currentTrack.fadeIn > 0 ? ` · 淡入 ${currentTrack.fadeIn}s` : '';
+
+      document.getElementById('playerTitle').textContent = currentTrack.title;
+      document.getElementById('playerSub').textContent =
+        `${currentTrack.hotkey ? `[快捷鍵 ${currentTrack.hotkey}] ` : ''}${currentTrack.artist}${cueInfo}${fadeInfo}`;
+
+      if (audio.paused) {
+        playPauseBtn.textContent = '▶ 播放';
+        statusBadge.textContent = '已停止 / 暫停';
+        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium';
+      } else {
+        playPauseBtn.textContent = '⏸ 暫停';
+        statusBadge.textContent = 'ON AIR 播放中';
+        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold animate-pulse';
+      }
+
+      loopToggleBtn.textContent = isCurrentLoop ? '🔁 循環中' : '單次播放';
+      loopToggleBtn.className = isCurrentLoop
+        ? 'px-2.5 py-2 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/50'
+        : 'px-2.5 py-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700';
+    }
+
+    // 鍵盤快捷鍵全域監聽（開啟 Modal 或在輸入框打字時暫停觸發）
+    window.addEventListener('keydown', (e) => {
+      if (!editModal.classList.contains('hidden')) {
+        if (e.key === 'Escape') closeEditModal();
+        return;
+      }
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+      const key = e.key.toUpperCase();
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!audio.src) return;
+        audio.paused ? audio.play() : audio.pause();
+        updatePlayerUI();
+        renderPads();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        stopAllImmediate();
+        return;
+      }
+      if (key === 'F') {
+        e.preventDefault();
+        fadeOutAndStop(2000);
+        return;
+      }
+
+      const matchedTrack =
+        filteredTracks.find(t => t.hotkey === key) ||
+        allTracks.find(t => t.hotkey === key);
+
+      if (matchedTrack) {
+        e.preventDefault();
+        triggerTrack(matchedTrack);
+      }
+    });
+
+    // 預載雲端音檔
+    document.getElementById('preloadBtn').onclick = async (e) => {
+      if (cloudTracks.length === 0) {
+        alert('目前沒有雲端歌單曲目（本機匯入的音檔已具備 0 延遲播放，無需預載）。');
+        return;
+      }
+      const btn = e.target;
+      btn.disabled = true;
+      let count = 0;
+      for (const track of cloudTracks) {
+        if (!track.audioUrl || preloadedCache.has(track.audioUrl)) { count++; continue; }
+        btn.textContent = `⏳ 預載中 (${count}/${cloudTracks.length})...`;
+        try {
+          const res = await fetch(track.audioUrl);
+          const blob = await res.blob();
+          preloadedCache.set(track.audioUrl, URL.createObjectURL(blob));
+        } catch (err) {}
+        count++;
+      }
+      btn.textContent = `✅ 雲端已預載`;
+      btn.disabled = false;
+    };
+
+    playPauseBtn.onclick = () => {
+      if (!audio.src) return;
+      clearFadeTimer();
+      currentFadeMultiplier = 1.0;
+      applyOutputVolume();
+      audio.paused ? audio.play() : audio.pause();
+      updatePlayerUI();
+      renderPads();
+    };
+
+    loopToggleBtn.onclick = () => {
+      isCurrentLoop = !isCurrentLoop;
+      audio.loop = isCurrentLoop && !(currentTrack && currentTrack.cueStart > 0);
+      updatePlayerUI();
+    };
+
+    document.getElementById('fadeOutBtn').onclick = () => fadeOutAndStop(2000);
+    document.getElementById('stopAllBtn').onclick = stopAllImmediate;
+    document.getElementById('refreshBtn').onclick = initApp;
+    searchInput.oninput = applyFilter;
+
+    masterVolumeInput.oninput = (e) => {
+      const val = parseFloat(e.target.value);
+      applyOutputVolume();
+      volumeLabel.textContent = `${Math.round(val * 100)}%`;
+    };
+
+    audio.ontimeupdate = () => {
+      if (audio.duration) {
+        progressBar.value = (audio.currentTime / audio.duration) * 100;
+        currentTimeEl.textContent = formatTime(audio.currentTime);
+        remainingTimeEl.textContent = '-' + formatTime(audio.duration - audio.currentTime);
+      }
+    };
+
+    // 播畢處理：若有循環且設了 Cue 點，自動跳回 Cue 點繼續循環；否則回到 Cue 點停止待命
+    audio.onended = () => {
+      const cueSec = currentTrack ? (Number(currentTrack.cueStart) || 0) : 0;
+      if (isCurrentLoop) {
+        audio.currentTime = cueSec;
+        audio.play();
+      } else {
+        audio.currentTime = cueSec;
+        updatePlayerUI();
+        renderPads();
+      }
+    };
+
+    progressBar.oninput = () => {
+      if (audio.duration) {
+        audio.currentTime = (progressBar.value / 100) * audio.duration;
+      }
+    };
+
+    initApp();
+  </script>
+</body>
+</html>
