@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>現場表演音控台（Google Drive 雲端＋本機雙軌版）</title>
+  <title>現場表演音控台（雙機即時同步版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -98,18 +98,44 @@
     </div>
   </div>
 
-  <!-- 頂部音控狀態與工具列 -->
-  <header class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
-    <div class="max-w-6xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+  <!-- 頂部雙機連線列與音控工具列 -->
+  <header class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-2.5">
+    <div class="max-w-6xl mx-auto flex flex-col gap-2.5">
+
+      <!-- 第一排：標題、雙機同步角色與房間設定 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
         <div class="flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
           <h1 class="text-base sm:text-lg font-bold tracking-wider text-white">現場表演音控台</h1>
+          <span id="syncStatusText" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">連線同步中...</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <!-- 房間代碼輸入 -->
+          <div class="flex items-center gap-1.5 bg-slate-800/90 px-2.5 py-1 rounded-lg border border-slate-700">
+            <span class="text-[11px] text-slate-400">頻道</span>
+            <input id="roomIdInput" type="text" value="stage_main" class="w-24 bg-transparent text-xs font-mono text-sky-300 font-bold focus:outline-none" title="平板與電腦輸入相同代碼即可同步" />
+          </div>
+
+          <!-- 裝置角色切換 -->
+          <select id="deviceRoleSelect" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-amber-300 focus:outline-none focus:border-sky-400">
+            <option value="both">🔊 雙機同步發聲</option>
+            <option value="player">💻 音響播放端（接收發聲）</option>
+            <option value="remote">📱 平板遙控端（僅發指令不出聲）</option>
+          </select>
+
+          <!-- 解除瀏覽器自動播放靜音限制按鈕 -->
+          <button id="unlockAudioBtn" class="text-xs bg-amber-600 hover:bg-amber-500 px-2.5 py-1 rounded-lg text-white font-bold transition shadow">
+            🔔 啟用本機發聲授權
+          </button>
+        </div>
+      </div>
+
+      <!-- 第二排：檔案管理與主音量 -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
           <label for="localFileInput" class="cursor-pointer text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-white font-bold transition flex items-center gap-1 shadow">
-            <span>📁 匯入電腦音檔</span>
+            <span>📁 匯入本機音檔</span>
           </label>
           <input id="localFileInput" type="file" accept="audio/*" multiple class="hidden" />
 
@@ -123,32 +149,31 @@
             🗑️ 清空本機
           </button>
         </div>
-      </div>
 
-      <div class="flex items-center gap-3">
-        <div class="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
-          <span class="text-xs text-slate-400">主音量</span>
-          <input id="masterVolume" type="range" min="0" max="1" step="0.05" value="1" class="w-20 sm:w-24 h-1.5 cursor-pointer" />
-          <span id="volumeLabel" class="text-xs font-mono w-9 text-right text-sky-400">100%</span>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
+            <span class="text-xs text-slate-400">主音量</span>
+            <input id="masterVolume" type="range" min="0" max="1" step="0.05" value="1" class="w-20 sm:w-24 h-1.5 cursor-pointer" />
+            <span id="volumeLabel" class="text-xs font-mono w-9 text-right text-sky-400">100%</span>
+          </div>
+
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="篩選曲目或快捷鍵..."
+            class="flex-1 sm:w-44 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-sky-400"
+          />
         </div>
-
-        <input
-          id="searchInput"
-          type="text"
-          placeholder="篩選曲目或快捷鍵..."
-          class="flex-1 sm:w-44 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-sky-400"
-        />
       </div>
-    </div>
 
-    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4 pt-3 pb-1">
-      <div id="categoryBar" class="flex items-center gap-2 overflow-x-auto"></div>
-      <div class="hidden xl:flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
-        <span>建議開場前先點「⚡ 預載雲端音檔」確保 0 延遲</span>
-        <span>|</span>
-        <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Space</kbd> 暫停</span>
-        <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">F</kbd> 2秒淡出</span>
-        <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Esc</kbd> 全停</span>
+      <!-- 第三排：分類標籤 -->
+      <div class="flex items-center justify-between gap-4 pt-0.5">
+        <div id="categoryBar" class="flex items-center gap-2 overflow-x-auto"></div>
+        <div class="hidden xl:flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
+          <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Space</kbd> 暫停</span>
+          <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">F</kbd> 2秒淡出</span>
+          <span><kbd class="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-slate-200">Esc</kbd> 全停</span>
+        </div>
       </div>
     </div>
   </header>
@@ -164,9 +189,9 @@
     <div id="emptyGuide" class="hidden border-2 border-dashed border-slate-800 rounded-2xl p-10 text-center my-4">
       <div class="text-4xl mb-3">🎛️</div>
       <div class="text-base font-bold text-slate-200">目前尚無上架曲目</div>
-      <p class="text-xs text-slate-400 mt-1 mb-4">請確認 Google Sheets「Playlist」工作表的 G 欄（Status）有填寫「上架」，或直接匯入電腦音檔</p>
+      <p class="text-xs text-slate-400 mt-1 mb-4">請確認 Google Sheets「Playlist」工作表的 G 欄（Status）有填寫「上架」，或直接匯入本機音檔</p>
       <label for="localFileInput" class="cursor-pointer inline-block text-xs bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-lg text-white font-bold">
-        立即選取電腦音檔
+        立即選取本機音檔
       </label>
     </div>
 
@@ -213,9 +238,35 @@
 
   <audio id="audioPlayer" preload="auto"></audio>
 
-  <script>
-    // 已綁定你的 Google Apps Script 網頁應用程式網址
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // 已填入你的 Google Apps Script 與 Firebase 設定
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz3suo2eXb9JddfU5BktEguILD2En3ib6JV_v6AA0DcvbWPTCRWWbMrV4tVFIFWO8T2fA/exec';
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCjUtJChBleZyNBjE7nMfJxX-VfNIpvfz4",
+      authDomain: "ikt-dj.firebaseapp.com",
+      databaseURL: "https://ikt-dj-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "ikt-dj",
+      storageBucket: "ikt-dj.firebasestorage.app",
+      messagingSenderId: "452476473978",
+      appId: "1:452476473978:web:a7793ee8fed68ad6ebe1c3"
+    };
+
+    const fbApp = initializeApp(firebaseConfig);
+    const db = getDatabase(fbApp);
+
+    // 裝置識別碼與角色設定
+    const DEVICE_ID = 'dev_' + Math.random().toString(36).slice(2, 9);
+    let roomId = localStorage.getItem('dj_room_id') || 'stage_main';
+    let deviceRole = localStorage.getItem('dj_device_role') || 'both'; // 'both' | 'player' | 'remote'
+    let lastProcessedCmdTime = Date.now();
+    let currentCommandRef = null;
+    let currentStatusRef = null;
+    let audioUnlocked = false;
+    let remoteStatusCache = null;
 
     let cloudTracks = [];
     let localTracks = [];
@@ -229,7 +280,6 @@
     let fadeTimer = null;
     let currentFadeMultiplier = 1.0;
 
-    // 記憶體音訊快取池（存放 Google Drive 與預載後的 Blob URL）
     const preloadedCache = new Map();
     const AUTO_HOTKEYS = ['1','2','3','4','5','6','7','8','9','0','Q','W','E','R','T','Y','A','S','D','G','H','Z','X','C','V','B'];
     const LOCAL_COLORS = ['emerald', 'sky', 'purple', 'amber', 'red'];
@@ -252,6 +302,12 @@
     const clearLocalBtn = document.getElementById('clearLocalBtn');
     const playerUrlDisplay = document.getElementById('playerUrlDisplay');
 
+    const roomIdInput = document.getElementById('roomIdInput');
+    const deviceRoleSelect = document.getElementById('deviceRoleSelect');
+    const unlockAudioBtn = document.getElementById('unlockAudioBtn');
+    const syncDot = document.getElementById('syncDot');
+    const syncStatusText = document.getElementById('syncStatusText');
+
     const editModal = document.getElementById('editModal');
     const editTitle = document.getElementById('editTitle');
     const editHotkey = document.getElementById('editHotkey');
@@ -270,7 +326,191 @@
       slate:   'bg-slate-900 border-slate-700 hover:border-slate-500 text-slate-100'
     };
 
-    // 提取 Google Drive File ID
+    // ================= 解鎖瀏覽器音訊自動播放授權 =================
+    function unlockBrowserAudio() {
+      if (audioUnlocked) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          gain.gain.value = 0.0001;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(0);
+          osc.stop(0.05);
+        }
+        audioUnlocked = true;
+        unlockAudioBtn.textContent = '✅ 本機發聲已就緒';
+        unlockAudioBtn.classList.replace('bg-amber-600', 'bg-emerald-700');
+      } catch (e) {}
+    }
+
+    unlockAudioBtn.onclick = unlockBrowserAudio;
+    window.addEventListener('pointerdown', unlockBrowserAudio, { once: true });
+
+    // ================= Firebase 雙機即時同步引擎 =================
+    roomIdInput.value = roomId;
+    deviceRoleSelect.value = deviceRole;
+
+    function updateRoleUI() {
+      unlockAudioBtn.classList.toggle('hidden', deviceRole === 'remote');
+    }
+    updateRoleUI();
+
+    deviceRoleSelect.onchange = (e) => {
+      deviceRole = e.target.value;
+      localStorage.setItem('dj_device_role', deviceRole);
+      updateRoleUI();
+      if (deviceRole === 'remote' && !audio.paused) {
+        audio.pause();
+      }
+    };
+
+    roomIdInput.onchange = (e) => {
+      const val = e.target.value.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'stage_main';
+      roomIdInput.value = val;
+      roomId = val;
+      localStorage.setItem('dj_room_id', roomId);
+      connectFirebaseRoom();
+    };
+
+    function connectFirebaseRoom() {
+      if (currentCommandRef) off(currentCommandRef);
+      if (currentStatusRef) off(currentStatusRef);
+
+      syncDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+      syncStatusText.textContent = `連線頻道: ${roomId}...`;
+
+      currentCommandRef = ref(db, `soundboard_rooms/${roomId}/command`);
+      currentStatusRef = ref(db, `soundboard_rooms/${roomId}/status`);
+
+      // 監聽來自另一台裝置的即時控制指令
+      onValue(currentCommandRef, (snapshot) => {
+        syncDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        syncStatusText.textContent = `已同步 (${roomId})`;
+
+        const cmd = snapshot.val();
+        if (!cmd || cmd.timestamp <= lastProcessedCmdTime) return;
+        lastProcessedCmdTime = cmd.timestamp;
+
+        // 忽略自己發出的指令（已在本地端執行）
+        if (cmd.senderId === DEVICE_ID) return;
+
+        handleRemoteCommand(cmd);
+      }, (err) => {
+        syncDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        syncStatusText.textContent = 'Firebase 連線失敗';
+      });
+
+      // 若本機為「平板純遙控端」，接收電腦播放端的即時進度回報
+      onValue(currentStatusRef, (snapshot) => {
+        const st = snapshot.val();
+        if (!st || st.senderId === DEVICE_ID) return;
+        if (deviceRole === 'remote') {
+          remoteStatusCache = st;
+          renderRemoteStatusOnTablet(st);
+        }
+      });
+    }
+
+    function sendSyncCommand(action, payload = {}) {
+      if (!currentCommandRef) return;
+      const now = Date.now();
+      lastProcessedCmdTime = now;
+      set(currentCommandRef, {
+        action,
+        senderId: DEVICE_ID,
+        timestamp: now,
+        ...payload
+      });
+    }
+
+    // 播放端定期回報進度給遙控平板
+    let lastStatusPush = 0;
+    function pushPlayerStatus(force = false) {
+      if (deviceRole === 'remote' || !currentStatusRef) return;
+      const now = Date.now();
+      if (!force && now - lastStatusPush < 600) return;
+      lastStatusPush = now;
+
+      set(currentStatusRef, {
+        senderId: DEVICE_ID,
+        trackId: currentTrack ? currentTrack.id : null,
+        title: currentTrack ? currentTrack.title : '待命中',
+        hotkey: currentTrack ? currentTrack.hotkey : '',
+        isPlaying: !audio.paused,
+        currentTime: audio.currentTime || 0,
+        duration: audio.duration || 0,
+        loop: isCurrentLoop,
+        timestamp: now
+      });
+    }
+
+    function renderRemoteStatusOnTablet(st) {
+      const matched = allTracks.find(t => t.id === st.trackId);
+      if (matched) currentTrack = matched;
+
+      document.getElementById('playerTitle').textContent =
+        `${st.hotkey ? `[${st.hotkey}] ` : ''}${st.title || '待命中'}`;
+      playerUrlDisplay.textContent = `📡 遠端音響端狀態：${st.isPlaying ? '正在發聲播放' : '已停止 / 待命'}`;
+
+      if (st.isPlaying) {
+        playPauseBtn.textContent = '⏸ 暫停';
+        statusBadge.textContent = '遠端 ON AIR';
+        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold animate-pulse shrink-0';
+      } else {
+        playPauseBtn.textContent = '▶ 播放';
+        statusBadge.textContent = '遠端已停止';
+        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium shrink-0';
+      }
+
+      if (st.duration > 0) {
+        progressBar.value = (st.currentTime / st.duration) * 100;
+        currentTimeEl.textContent = formatTime(st.currentTime);
+        remainingTimeEl.textContent = '-' + formatTime(st.duration - st.currentTime);
+      }
+      renderPads();
+    }
+
+    async function handleRemoteCommand(cmd) {
+      if (cmd.action === 'PLAY' && cmd.trackId) {
+        const target = allTracks.find(t => t.id === cmd.trackId);
+        if (!target) return;
+        // 套用遠端傳來的最新設定
+        target.cueStart = Number(cmd.cueStart) || target.cueStart || 0;
+        target.fadeIn = Number(cmd.fadeIn) || target.fadeIn || 0;
+        target.loop = !!cmd.loop;
+
+        if (deviceRole === 'remote') {
+          currentTrack = target;
+          isCurrentLoop = target.loop;
+          renderPads();
+        } else {
+          await executeLocalPlay(target);
+        }
+      } else if (cmd.action === 'FADE_OUT') {
+        if (deviceRole !== 'remote') executeLocalFadeOut(2000);
+      } else if (cmd.action === 'STOP_ALL') {
+        if (deviceRole !== 'remote') executeLocalStop();
+      } else if (cmd.action === 'PAUSE') {
+        if (deviceRole !== 'remote' && audio.src) {
+          clearFadeTimer();
+          currentFadeMultiplier = 1.0;
+          applyOutputVolume();
+          cmd.shouldPlay ? audio.play() : audio.pause();
+          updatePlayerUI();
+          renderPads();
+          pushPlayerStatus(true);
+        }
+      } else if (cmd.action === 'SEEK' && deviceRole !== 'remote' && audio.duration) {
+        audio.currentTime = (Number(cmd.ratio) / 100) * audio.duration;
+        pushPlayerStatus(true);
+      }
+    }
+
+    // ================= 工具函式與 IndexedDB =================
     function extractDriveFileId(url) {
       if (!url) return '';
       const str = String(url).trim();
@@ -281,7 +521,6 @@
       return '';
     }
 
-    // 自動修正常見 GitHub 網址格式
     function normalizeAudioUrl(raw) {
       let url = String(raw || '').trim();
       if (!url) return '';
@@ -314,7 +553,6 @@
       return `${m}:${s}`;
     }
 
-    // ================= IndexedDB 本機音檔持久化 =================
     const DB_NAME = 'SoundboardLocalDB_v2';
     const STORE_NAME = 'local_tracks';
 
@@ -337,14 +575,9 @@
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put({
-          id: track.id,
-          title: track.title,
-          artist: track.artist,
-          hotkey: track.hotkey,
-          color: track.color,
-          loop: !!track.loop,
-          cueStart: Number(track.cueStart) || 0,
-          fadeIn: Number(track.fadeIn) || 0,
+          id: track.id, title: track.title, artist: track.artist,
+          hotkey: track.hotkey, color: track.color, loop: !!track.loop,
+          cueStart: Number(track.cueStart) || 0, fadeIn: Number(track.fadeIn) || 0,
           blob: track.blob
         });
         tx.oncomplete = () => resolve();
@@ -360,19 +593,11 @@
         req.onsuccess = () => {
           const records = req.result || [];
           localTracks = records.map(rec => ({
-            id: rec.id,
-            title: rec.title,
-            artist: rec.artist || '電腦本機音檔',
-            categories: ['本機匯入'],
-            audioUrl: URL.createObjectURL(rec.blob),
-            driveFileId: '',
-            hotkey: rec.hotkey || '',
-            color: rec.color || 'emerald',
-            loop: !!rec.loop,
-            cueStart: Number(rec.cueStart) || 0,
-            fadeIn: Number(rec.fadeIn) || 0,
-            isLocal: true,
-            blob: rec.blob
+            id: rec.id, title: rec.title, artist: rec.artist || '電腦本機音檔',
+            categories: ['本機匯入'], audioUrl: URL.createObjectURL(rec.blob),
+            driveFileId: '', hotkey: rec.hotkey || '', color: rec.color || 'emerald',
+            loop: !!rec.loop, cueStart: Number(rec.cueStart) || 0,
+            fadeIn: Number(rec.fadeIn) || 0, isLocal: true, blob: rec.blob
           }));
           resolve();
         };
@@ -398,7 +623,7 @@
       });
     }
 
-    // ================= 處理電腦音檔匯入 =================
+    // ================= 本機匯入與拖曳 =================
     function getNextAvailableHotkey(existingTracks) {
       const used = new Set(existingTracks.map(t => t.hotkey).filter(Boolean));
       return AUTO_HOTKEYS.find(k => !used.has(k)) || '';
@@ -419,25 +644,15 @@
         const color = LOCAL_COLORS[localTracks.length % LOCAL_COLORS.length];
 
         const newTrack = {
-          id,
-          title: cleanTitle,
-          artist: `本機檔案 (${(file.size / 1024 / 1024).toFixed(1)} MB)`,
-          categories: ['本機匯入'],
-          audioUrl: URL.createObjectURL(file),
-          driveFileId: '',
-          hotkey,
-          color,
-          loop: false,
-          cueStart: 0,
-          fadeIn: 0,
-          isLocal: true,
-          blob: file
+          id, title: cleanTitle, artist: `本機檔案 (${(file.size / 1024 / 1024).toFixed(1)} MB)`,
+          categories: ['本機匯入'], audioUrl: URL.createObjectURL(file),
+          driveFileId: '', hotkey, color, loop: false, cueStart: 0, fadeIn: 0,
+          isLocal: true, blob: file
         };
 
         await saveLocalTrackToDB(newTrack);
         localTracks.push(newTrack);
       }
-
       syncAllTracks();
     }
 
@@ -471,7 +686,7 @@
       if (!confirm('確定要清空所有從電腦匯入的本機音檔嗎？')) return;
       await clearAllLocalDB();
       localTracks = [];
-      if (currentTrack && currentTrack.isLocal) stopAllImmediate();
+      if (currentTrack && currentTrack.isLocal) triggerStopAll();
       syncAllTracks();
     };
 
@@ -525,15 +740,11 @@
       editingTrack.fadeIn = Math.max(0, parseFloat(editFadeIn.value) || 0);
       editingTrack.loop = editLoop.checked;
 
-      if (editingTrack.isLocal) {
-        await saveLocalTrackToDB(editingTrack);
-      }
-
+      if (editingTrack.isLocal) await saveLocalTrackToDB(editingTrack);
       if (currentTrack && currentTrack.id === editingTrack.id) {
         isCurrentLoop = editingTrack.loop;
         updatePlayerUI();
       }
-
       closeEditModal();
       renderPads();
     };
@@ -541,7 +752,7 @@
     document.getElementById('closeModalBtn').onclick = closeEditModal;
     document.getElementById('cancelModalBtn').onclick = closeEditModal;
 
-    // ================= 歌單整合與渲染 =================
+    // ================= 歌單載入與卡片渲染 =================
     async function initApp() {
       loadingStateEl.classList.remove('hidden');
       errorBannerEl.classList.add('hidden');
@@ -568,7 +779,7 @@
             errorBannerEl.classList.remove('hidden');
           }
         } catch (err) {
-          errorBannerEl.innerHTML = `⚠️ 無法連線至 Google Apps Script（請確認部署權限「誰可以存取」已設為「所有人」）。<br>錯誤詳情：${err.message}`;
+          errorBannerEl.innerHTML = `⚠️ 無法連線至 Google Apps Script。<br>錯誤詳情：${err.message}`;
           errorBannerEl.classList.remove('hidden');
         }
       }
@@ -631,13 +842,16 @@
       padGridEl.innerHTML = '';
 
       filteredTracks.forEach(track => {
-        const isPlaying = currentTrack && currentTrack.id === track.id && !audio.paused;
+        const isPlayingLocal = currentTrack && currentTrack.id === track.id && !audio.paused;
+        const isPlayingRemote = deviceRole === 'remote' && remoteStatusCache && remoteStatusCache.trackId === track.id && remoteStatusCache.isPlaying;
+        const isPlaying = isPlayingLocal || isPlayingRemote;
+
         const colorStyle = COLOR_MAP[track.color] || COLOR_MAP.slate;
         const cacheKey = track.driveFileId || track.audioUrl;
         const isCached = track.isLocal || preloadedCache.has(cacheKey);
 
         const pad = document.createElement('div');
-        pad.className = `relative p-3.5 rounded-xl border-2 text-left flex flex-col justify-between min-h-[148px] cursor-pointer transition active:scale-95 ${colorStyle} ${
+        pad.className = `relative p-3.5 rounded-xl border-2 text-left flex flex-col justify-between min-h-[144px] cursor-pointer transition active:scale-95 ${colorStyle} ${
           isPlaying ? 'playing-pad ring-2 ring-sky-400 border-sky-400' : ''
         }`;
         pad.onclick = () => triggerTrack(track);
@@ -653,7 +867,7 @@
         hotkeyBadge.textContent = track.hotkey || '無按鍵';
         leftBadges.appendChild(hotkeyBadge);
 
-        if (isCached) {
+        if (isCached && deviceRole !== 'remote') {
           const readyBadge = document.createElement('span');
           readyBadge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-medium';
           readyBadge.textContent = '⚡就緒';
@@ -691,7 +905,7 @@
             e.stopPropagation();
             await deleteLocalTrackFromDB(track.id);
             localTracks = localTracks.filter(t => t.id !== track.id);
-            if (currentTrack && currentTrack.id === track.id) stopAllImmediate();
+            if (currentTrack && currentTrack.id === track.id) triggerStopAll();
             syncAllTracks();
           };
           rightControls.appendChild(delBtn);
@@ -733,20 +947,7 @@
           urlText.textContent = '⚠️ 未讀取到 AudioUrl';
         }
         urlText.onclick = (e) => e.stopPropagation();
-
         urlBox.appendChild(urlText);
-
-        if (track.audioUrl && !track.isLocal) {
-          const testLink = document.createElement('a');
-          testLink.href = track.audioUrl;
-          testLink.target = '_blank';
-          testLink.rel = 'noopener noreferrer';
-          testLink.title = '在新分頁開啟原始連結';
-          testLink.className = 'text-[10px] px-1.5 py-0.5 rounded bg-white/10 hover:bg-sky-500 hover:text-slate-950 text-slate-200 shrink-0 transition';
-          testLink.textContent = '↗原檔';
-          testLink.onclick = (e) => e.stopPropagation();
-          urlBox.appendChild(testLink);
-        }
 
         pad.appendChild(topBar);
         pad.appendChild(infoDiv);
@@ -755,7 +956,7 @@
       });
     }
 
-    // ================= 播放、Google Drive 串流解碼與淡入／淡出引擎 =================
+    // ================= 本地播放與雙機指令廣播 =================
     function applyOutputVolume() {
       const master = parseFloat(masterVolumeInput.value);
       audio.volume = Math.max(0, Math.min(1, master * currentFadeMultiplier));
@@ -775,7 +976,6 @@
         applyOutputVolume();
         return;
       }
-
       currentFadeMultiplier = 0.0;
       applyOutputVolume();
 
@@ -791,7 +991,7 @@
       }, stepMs);
     }
 
-    function fadeOutAndStop(durationMs = 2000) {
+    function executeLocalFadeOut(durationMs = 2000) {
       if (audio.paused) return;
       clearFadeTimer();
 
@@ -807,11 +1007,21 @@
         currentStep++;
         currentFadeMultiplier = Math.max(0, startMult * (1 - currentStep / steps));
         applyOutputVolume();
-        if (currentStep >= steps) stopAllImmediate();
+        if (currentStep >= steps) executeLocalStop();
       }, stepTime);
     }
 
-    // 解析並快取可播放的音訊網址（自動支援 Google Drive 轉 Blob）
+    function executeLocalStop() {
+      clearFadeTimer();
+      audio.pause();
+      currentFadeMultiplier = 1.0;
+      applyOutputVolume();
+      audio.currentTime = currentTrack ? (Number(currentTrack.cueStart) || 0) : 0;
+      updatePlayerUI();
+      renderPads();
+      pushPlayerStatus(true);
+    }
+
     async function resolvePlayableUrl(track) {
       if (track.isLocal) return track.audioUrl;
 
@@ -827,7 +1037,7 @@
         const res = await fetch(`${GAS_API_URL}?action=getAudio&fileId=${encodeURIComponent(track.driveFileId)}`);
         const data = await res.json();
         if (data.status !== 'success' || !data.dataUrl) {
-          throw new Error(data.message || 'Apps Script 無法讀取此雲端檔案，請確認 Code.gs 已更新並重新部署');
+          throw new Error(data.message || '無法讀取雲端硬碟音檔');
         }
         const blobRes = await fetch(data.dataUrl);
         const blob = await blobRes.blob();
@@ -839,8 +1049,7 @@
       return normalizeAudioUrl(track.audioUrl);
     }
 
-    async function triggerTrack(track) {
-      if (!track) return;
+    async function executeLocalPlay(track) {
       clearFadeTimer();
       currentTrack = track;
 
@@ -850,14 +1059,8 @@
       const displaySource = track.driveFileId
         ? `Google Drive (ID: ${track.driveFileId})`
         : normalizeAudioUrl(track.audioUrl);
-      playerUrlDisplay.textContent = `讀取來源：${displaySource || '（空值 - 請檢查 Google Sheets E 欄）'}`;
+      playerUrlDisplay.textContent = `讀取來源：${displaySource || '（空值）'}`;
       playerUrlDisplay.className = 'text-[11px] font-mono text-amber-300/90 truncate mt-0.5 select-all';
-
-      if (!track.driveFileId && !displaySource) {
-        statusBadge.textContent = '網址為空';
-        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0';
-        return;
-      }
 
       try {
         const targetSrc = await resolvePlayableUrl(track);
@@ -866,14 +1069,6 @@
 
         const cueSec = Number(track.cueStart) || 0;
         const fadeInSec = Number(track.fadeIn) || 0;
-
-        audio.onerror = () => {
-          statusBadge.textContent = '載入失敗';
-          statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0';
-          playerUrlDisplay.textContent = `❌ 無法解碼或讀取音檔：${displaySource}`;
-          playerUrlDisplay.className = 'text-[11px] font-mono text-rose-400 truncate mt-0.5 select-all';
-          renderPads();
-        };
 
         if (audio.src !== targetSrc) {
           audio.src = targetSrc;
@@ -887,6 +1082,7 @@
         }
         updatePlayerUI();
         renderPads();
+        pushPlayerStatus(true);
       } catch (err) {
         statusBadge.textContent = '載入失敗';
         statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0';
@@ -895,14 +1091,50 @@
       }
     }
 
-    function stopAllImmediate() {
-      clearFadeTimer();
-      audio.pause();
-      currentFadeMultiplier = 1.0;
-      applyOutputVolume();
-      audio.currentTime = currentTrack ? (Number(currentTrack.cueStart) || 0) : 0;
-      updatePlayerUI();
-      renderPads();
+    // 使用者點擊曲目卡片或按快捷鍵時呼叫
+    async function triggerTrack(track) {
+      if (!track) return;
+
+      // 廣播 PLAY 指令給所有連線裝置
+      sendSyncCommand('PLAY', {
+        trackId: track.id,
+        title: track.title,
+        cueStart: Number(track.cueStart) || 0,
+        fadeIn: Number(track.fadeIn) || 0,
+        loop: !!track.loop
+      });
+
+      if (deviceRole === 'remote') {
+        // 平板純遙控模式：本機不出聲，僅更新 UI 顯示已發送指令
+        currentTrack = track;
+        document.getElementById('playerTitle').textContent =
+          `${track.hotkey ? `[${track.hotkey}] ` : ''}${track.title}`;
+        statusBadge.textContent = '已發送遠端指令';
+        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-sky-600 text-white font-bold shrink-0';
+        playerUrlDisplay.textContent = `📱 已遙控播放端啟動：${track.title}`;
+        renderPads();
+      } else {
+        await executeLocalPlay(track);
+      }
+    }
+
+    function triggerFadeOut() {
+      sendSyncCommand('FADE_OUT', { durationMs: 2000 });
+      if (deviceRole === 'remote') {
+        statusBadge.textContent = '已發送淡出指令';
+      } else {
+        executeLocalFadeOut(2000);
+      }
+    }
+
+    function triggerStopAll() {
+      sendSyncCommand('STOP_ALL');
+      if (deviceRole === 'remote') {
+        statusBadge.textContent = '已發送全停指令';
+        statusBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium shrink-0';
+      } else {
+        executeLocalStop();
+      }
     }
 
     function updatePlayerUI() {
@@ -926,6 +1158,7 @@
         : 'px-2.5 py-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700';
     }
 
+    // ================= 鍵盤快捷鍵與控制鈕綁定 =================
     window.addEventListener('keydown', (e) => {
       if (!editModal.classList.contains('hidden')) {
         if (e.key === 'Escape') closeEditModal();
@@ -937,20 +1170,17 @@
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!audio.src) return;
-        audio.paused ? audio.play() : audio.pause();
-        updatePlayerUI();
-        renderPads();
+        playPauseBtn.click();
         return;
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        stopAllImmediate();
+        triggerStopAll();
         return;
       }
       if (key === 'F') {
         e.preventDefault();
-        fadeOutAndStop(2000);
+        triggerFadeOut();
         return;
       }
 
@@ -964,10 +1194,9 @@
       }
     });
 
-    // 一鍵預載所有 Google Drive 與雲端音檔至記憶體
     document.getElementById('preloadBtn').onclick = async (e) => {
       if (cloudTracks.length === 0) {
-        alert('目前沒有雲端歌單曲目（本機匯入的音檔已具備 0 延遲播放，無需預載）。');
+        alert('目前沒有雲端歌單曲目。');
         return;
       }
       const btn = e.target;
@@ -994,9 +1223,7 @@
             }
           }
           renderPads();
-        } catch (err) {
-          console.warn('預載失敗:', track.title, err);
-        }
+        } catch (err) {}
       }
 
       btn.textContent = `✅ 已預載 (${successCount}/${cloudTracks.length})`;
@@ -1005,23 +1232,32 @@
     };
 
     playPauseBtn.onclick = () => {
+      if (deviceRole === 'remote') {
+        const shouldPlay = remoteStatusCache ? !remoteStatusCache.isPlaying : true;
+        sendSyncCommand('PAUSE', { shouldPlay });
+        return;
+      }
       if (!audio.src) return;
       clearFadeTimer();
       currentFadeMultiplier = 1.0;
       applyOutputVolume();
-      audio.paused ? audio.play() : audio.pause();
+      const shouldPlay = audio.paused;
+      shouldPlay ? audio.play() : audio.pause();
+      sendSyncCommand('PAUSE', { shouldPlay });
       updatePlayerUI();
       renderPads();
+      pushPlayerStatus(true);
     };
 
     loopToggleBtn.onclick = () => {
       isCurrentLoop = !isCurrentLoop;
       audio.loop = isCurrentLoop && !(currentTrack && currentTrack.cueStart > 0);
       updatePlayerUI();
+      pushPlayerStatus(true);
     };
 
-    document.getElementById('fadeOutBtn').onclick = () => fadeOutAndStop(2000);
-    document.getElementById('stopAllBtn').onclick = stopAllImmediate;
+    document.getElementById('fadeOutBtn').onclick = triggerFadeOut;
+    document.getElementById('stopAllBtn').onclick = triggerStopAll;
     document.getElementById('refreshBtn').onclick = initApp;
     searchInput.oninput = applyFilter;
 
@@ -1036,6 +1272,7 @@
         progressBar.value = (audio.currentTime / audio.duration) * 100;
         currentTimeEl.textContent = formatTime(audio.currentTime);
         remainingTimeEl.textContent = '-' + formatTime(audio.duration - audio.currentTime);
+        pushPlayerStatus(false);
       }
     };
 
@@ -1048,15 +1285,21 @@
         audio.currentTime = cueSec;
         updatePlayerUI();
         renderPads();
+        pushPlayerStatus(true);
       }
     };
 
     progressBar.oninput = () => {
-      if (audio.duration) {
-        audio.currentTime = (progressBar.value / 100) * audio.duration;
+      const ratio = parseFloat(progressBar.value);
+      sendSyncCommand('SEEK', { ratio });
+      if (deviceRole !== 'remote' && audio.duration) {
+        audio.currentTime = (ratio / 100) * audio.duration;
+        pushPlayerStatus(true);
       }
     };
 
+    // 啟動連線與歌單載入
+    connectFirebaseRoom();
     initApp();
   </script>
 </body>
