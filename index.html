@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>現場表演音控台（雙機即時同步版）</title>
+  <title>現場表演音控台（雙機即時同步＋雙模式匯入版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -20,11 +20,11 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col select-none">
 
-  <!-- 全畫面拖曳匯入提示遮罩 -->
+  <!-- 全畫面拖曳匯入提示遮罩（拖曳預設為本機快速匯入） -->
   <div id="dropOverlay" class="fixed inset-0 z-50 bg-sky-950/90 backdrop-blur-sm border-4 border-dashed border-sky-400 hidden flex-col items-center justify-center pointer-events-none">
     <div class="text-5xl mb-3">📂</div>
-    <div class="text-xl font-bold text-white">放開滑鼠即可匯入音檔</div>
-    <div class="text-sm text-sky-300 mt-1">支援 MP3、WAV、M4A、OGG 等格式（自動儲存於本機）</div>
+    <div class="text-xl font-bold text-white">放開滑鼠即可匯入至本機音控台</div>
+    <div class="text-sm text-sky-300 mt-1">僅存於本機電腦，不會上傳雲端（如需跨電腦同步請點「☁️ 上傳雲端同步」）</div>
   </div>
 
   <!-- 單曲 Cue 點與淡入設定視窗 (Modal) -->
@@ -111,39 +111,46 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <!-- 房間代碼輸入 -->
           <div class="flex items-center gap-1.5 bg-slate-800/90 px-2.5 py-1 rounded-lg border border-slate-700">
             <span class="text-[11px] text-slate-400">頻道</span>
             <input id="roomIdInput" type="text" value="stage_main" class="w-24 bg-transparent text-xs font-mono text-sky-300 font-bold focus:outline-none" title="平板與電腦輸入相同代碼即可同步" />
           </div>
 
-          <!-- 裝置角色切換 -->
           <select id="deviceRoleSelect" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-amber-300 focus:outline-none focus:border-sky-400">
             <option value="both">🔊 雙機同步發聲</option>
             <option value="player">💻 音響播放端（接收發聲）</option>
             <option value="remote">📱 平板遙控端（僅發指令不出聲）</option>
           </select>
 
-          <!-- 解除瀏覽器自動播放靜音限制按鈕 -->
           <button id="unlockAudioBtn" class="text-xs bg-amber-600 hover:bg-amber-500 px-2.5 py-1 rounded-lg text-white font-bold transition shadow">
             🔔 啟用本機發聲授權
           </button>
         </div>
       </div>
 
-      <!-- 第二排：檔案管理與主音量 -->
+      <!-- 第二排：雙模式匯入（本機／雲端同步）、排序開關與主音量 -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
-          <label for="localFileInput" class="cursor-pointer text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-white font-bold transition flex items-center gap-1 shadow">
+          <!-- 模式 1：臨時單機播放（不傳雲端） -->
+          <label for="localFileInput" title="僅儲存於此台電腦瀏覽器，不占用雲端空間" class="cursor-pointer text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-white font-bold transition flex items-center gap-1 shadow">
             <span>📁 匯入本機音檔</span>
           </label>
           <input id="localFileInput" type="file" accept="audio/*" multiple class="hidden" />
+
+          <!-- 模式 2：上傳雲端同步（所有連線裝置自動同步） -->
+          <label for="cloudUploadInput" id="cloudUploadBtnLabel" title="自動上傳至 Google 雲端硬碟並同步給其他電腦與平板（單檔限 15MB）" class="cursor-pointer text-xs bg-sky-600 hover:bg-sky-500 px-3 py-1.5 rounded-lg text-white font-bold transition flex items-center gap-1 shadow">
+            <span id="cloudUploadBtnText">☁️ 上傳雲端同步</span>
+          </label>
+          <input id="cloudUploadInput" type="file" accept="audio/*" multiple class="hidden" />
 
           <button id="preloadBtn" class="text-xs bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg text-white font-bold transition shadow">
             ⚡ 預載雲端音檔
           </button>
           <button id="refreshBtn" class="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-slate-300 transition">
             🔄 同步歌單
+          </button>
+          <button id="sortModeBtn" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-300 font-medium transition">
+            ⇅ 調整順序
           </button>
           <button id="clearLocalBtn" class="text-xs bg-slate-800 hover:bg-rose-900/60 hover:text-rose-200 px-2.5 py-1.5 rounded-lg text-slate-400 transition hidden">
             🗑️ 清空本機
@@ -178,6 +185,14 @@
     </div>
   </header>
 
+  <!-- 雲端上傳進度提示橫幅 -->
+  <div id="uploadStatusBanner" class="hidden bg-sky-950/90 border-b border-sky-500/50 px-4 py-2 text-center text-xs text-sky-200 font-medium"></div>
+
+  <!-- 排序模式提示橫幅 -->
+  <div id="sortBanner" class="hidden bg-sky-950/80 border-b border-sky-500/40 px-4 py-2 text-center text-xs text-sky-200">
+    ⇅ <b>排序模式已開啟</b>：此時點擊卡片不會發聲。電腦可直接<b>滑鼠拖曳</b>卡片交換位置，平板／手機請點擊卡片下方的 <b>◀ 往前移 / 往後移 ▶</b>；順序會自動同步至同頻道的電腦與平板。
+  </div>
+
   <!-- 主內容區：音控快捷鍵墊 -->
   <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-4 pb-44">
     <div id="loadingState" class="text-center py-12 text-slate-400 text-sm">
@@ -189,10 +204,15 @@
     <div id="emptyGuide" class="hidden border-2 border-dashed border-slate-800 rounded-2xl p-10 text-center my-4">
       <div class="text-4xl mb-3">🎛️</div>
       <div class="text-base font-bold text-slate-200">目前尚無上架曲目</div>
-      <p class="text-xs text-slate-400 mt-1 mb-4">請確認 Google Sheets「Playlist」工作表的 G 欄（Status）有填寫「上架」，或直接匯入本機音檔</p>
-      <label for="localFileInput" class="cursor-pointer inline-block text-xs bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-lg text-white font-bold">
-        立即選取本機音檔
-      </label>
+      <p class="text-xs text-slate-400 mt-1 mb-4">請選擇「匯入本機音檔」（單機臨時播放）或「上傳雲端同步」（多機共用歌單）</p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <label for="localFileInput" class="cursor-pointer inline-block text-xs bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-lg text-white font-bold">
+          📁 匯入本機音檔
+        </label>
+        <label for="cloudUploadInput" class="cursor-pointer inline-block text-xs bg-sky-600 hover:bg-sky-500 px-4 py-2 rounded-lg text-white font-bold">
+          ☁️ 上傳雲端同步
+        </label>
+      </div>
     </div>
 
     <div id="padGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 hidden"></div>
@@ -242,7 +262,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, set, onValue, off } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-    // 已填入你的 Google Apps Script 與 Firebase 設定
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz3suo2eXb9JddfU5BktEguILD2En3ib6JV_v6AA0DcvbWPTCRWWbMrV4tVFIFWO8T2fA/exec';
 
     const firebaseConfig = {
@@ -258,15 +277,19 @@
     const fbApp = initializeApp(firebaseConfig);
     const db = getDatabase(fbApp);
 
-    // 裝置識別碼與角色設定
     const DEVICE_ID = 'dev_' + Math.random().toString(36).slice(2, 9);
     let roomId = localStorage.getItem('dj_room_id') || 'stage_main';
-    let deviceRole = localStorage.getItem('dj_device_role') || 'both'; // 'both' | 'player' | 'remote'
+    let deviceRole = localStorage.getItem('dj_device_role') || 'both';
     let lastProcessedCmdTime = Date.now();
     let currentCommandRef = null;
     let currentStatusRef = null;
+    let currentOrderRef = null;
     let audioUnlocked = false;
     let remoteStatusCache = null;
+
+    let isSortMode = false;
+    let draggedTrackId = null;
+    let trackOrder = JSON.parse(localStorage.getItem('dj_track_order') || '[]');
 
     let cloudTracks = [];
     let localTracks = [];
@@ -302,6 +325,13 @@
     const clearLocalBtn = document.getElementById('clearLocalBtn');
     const playerUrlDisplay = document.getElementById('playerUrlDisplay');
 
+    const cloudUploadInput = document.getElementById('cloudUploadInput');
+    const cloudUploadBtnLabel = document.getElementById('cloudUploadBtnLabel');
+    const cloudUploadBtnText = document.getElementById('cloudUploadBtnText');
+    const uploadStatusBanner = document.getElementById('uploadStatusBanner');
+
+    const sortModeBtn = document.getElementById('sortModeBtn');
+    const sortBanner = document.getElementById('sortBanner');
     const roomIdInput = document.getElementById('roomIdInput');
     const deviceRoleSelect = document.getElementById('deviceRoleSelect');
     const unlockAudioBtn = document.getElementById('unlockAudioBtn');
@@ -325,6 +355,53 @@
       purple:  'bg-purple-950/60 border-purple-500/50 hover:border-purple-400 text-purple-100',
       slate:   'bg-slate-900 border-slate-700 hover:border-slate-500 text-slate-100'
     };
+
+    // ================= 排序模式與順序同步邏輯 =================
+    sortModeBtn.onclick = () => {
+      isSortMode = !isSortMode;
+      if (isSortMode) {
+        sortModeBtn.textContent = '✅ 完成排序';
+        sortModeBtn.className = 'text-xs bg-sky-500 hover:bg-sky-400 px-2.5 py-1.5 rounded-lg text-slate-950 font-bold transition shadow';
+        sortBanner.classList.remove('hidden');
+      } else {
+        sortModeBtn.textContent = '⇅ 調整順序';
+        sortModeBtn.className = 'text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-300 font-medium transition';
+        sortBanner.classList.add('hidden');
+      }
+      renderPads();
+    };
+
+    function saveTrackOrder(newOrderIds) {
+      trackOrder = newOrderIds;
+      localStorage.setItem('dj_track_order', JSON.stringify(trackOrder));
+      if (currentOrderRef) {
+        set(currentOrderRef, {
+          order: trackOrder,
+          senderId: DEVICE_ID,
+          timestamp: Date.now()
+        });
+      }
+      syncAllTracks();
+    }
+
+    function applyCustomOrder(tracks) {
+      if (!trackOrder || trackOrder.length === 0) return tracks;
+      const orderMap = new Map(trackOrder.map((id, idx) => [id, idx]));
+      return [...tracks].sort((a, b) => {
+        const idxA = orderMap.has(a.id) ? orderMap.get(a.id) : Number.MAX_SAFE_INTEGER;
+        const idxB = orderMap.has(b.id) ? orderMap.get(b.id) : Number.MAX_SAFE_INTEGER;
+        return idxA - idxB;
+      });
+    }
+
+    function moveTrack(trackId, offset) {
+      const ids = allTracks.map(t => t.id);
+      const currentIndex = ids.indexOf(trackId);
+      const targetIndex = currentIndex + offset;
+      if (currentIndex === -1 || targetIndex < 0 || targetIndex >= ids.length) return;
+      [ids[currentIndex], ids[targetIndex]] = [ids[targetIndex], ids[currentIndex]];
+      saveTrackOrder(ids);
+    }
 
     // ================= 解鎖瀏覽器音訊自動播放授權 =================
     function unlockBrowserAudio() {
@@ -363,9 +440,7 @@
       deviceRole = e.target.value;
       localStorage.setItem('dj_device_role', deviceRole);
       updateRoleUI();
-      if (deviceRole === 'remote' && !audio.paused) {
-        audio.pause();
-      }
+      if (deviceRole === 'remote' && !audio.paused) audio.pause();
     };
 
     roomIdInput.onchange = (e) => {
@@ -379,14 +454,15 @@
     function connectFirebaseRoom() {
       if (currentCommandRef) off(currentCommandRef);
       if (currentStatusRef) off(currentStatusRef);
+      if (currentOrderRef) off(currentOrderRef);
 
       syncDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
       syncStatusText.textContent = `連線頻道: ${roomId}...`;
 
       currentCommandRef = ref(db, `soundboard_rooms/${roomId}/command`);
       currentStatusRef = ref(db, `soundboard_rooms/${roomId}/status`);
+      currentOrderRef = ref(db, `soundboard_rooms/${roomId}/order`);
 
-      // 監聽來自另一台裝置的即時控制指令
       onValue(currentCommandRef, (snapshot) => {
         syncDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
         syncStatusText.textContent = `已同步 (${roomId})`;
@@ -395,16 +471,21 @@
         if (!cmd || cmd.timestamp <= lastProcessedCmdTime) return;
         lastProcessedCmdTime = cmd.timestamp;
 
-        // 忽略自己發出的指令（已在本地端執行）
         if (cmd.senderId === DEVICE_ID) return;
-
         handleRemoteCommand(cmd);
-      }, (err) => {
+      }, () => {
         syncDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
         syncStatusText.textContent = 'Firebase 連線失敗';
       });
 
-      // 若本機為「平板純遙控端」，接收電腦播放端的即時進度回報
+      onValue(currentOrderRef, (snapshot) => {
+        const data = snapshot.val();
+        if (!data || !Array.isArray(data.order) || data.senderId === DEVICE_ID) return;
+        trackOrder = data.order;
+        localStorage.setItem('dj_track_order', JSON.stringify(trackOrder));
+        syncAllTracks();
+      });
+
       onValue(currentStatusRef, (snapshot) => {
         const st = snapshot.val();
         if (!st || st.senderId === DEVICE_ID) return;
@@ -427,7 +508,6 @@
       });
     }
 
-    // 播放端定期回報進度給遙控平板
     let lastStatusPush = 0;
     function pushPlayerStatus(force = false) {
       if (deviceRole === 'remote' || !currentStatusRef) return;
@@ -475,10 +555,14 @@
     }
 
     async function handleRemoteCommand(cmd) {
+      if (cmd.action === 'REFRESH_PLAYLIST') {
+        await initApp();
+        return;
+      }
+
       if (cmd.action === 'PLAY' && cmd.trackId) {
         const target = allTracks.find(t => t.id === cmd.trackId);
         if (!target) return;
-        // 套用遠端傳來的最新設定
         target.cueStart = Number(cmd.cueStart) || target.cueStart || 0;
         target.fadeIn = Number(cmd.fadeIn) || target.fadeIn || 0;
         target.loop = !!cmd.loop;
@@ -553,6 +637,15 @@
       return `${m}:${s}`;
     }
 
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
     const DB_NAME = 'SoundboardLocalDB_v2';
     const STORE_NAME = 'local_tracks';
 
@@ -623,12 +716,12 @@
       });
     }
 
-    // ================= 本機匯入與拖曳 =================
     function getNextAvailableHotkey(existingTracks) {
       const used = new Set(existingTracks.map(t => t.hotkey).filter(Boolean));
       return AUTO_HOTKEYS.find(k => !used.has(k)) || '';
     }
 
+    // ================= 模式 1：匯入本機音檔（不傳雲端） =================
     async function handleFilesImport(fileList) {
       const files = Array.from(fileList).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(f.name));
       if (files.length === 0) {
@@ -661,8 +754,91 @@
       e.target.value = '';
     };
 
+    // ================= 模式 2：上傳雲端並自動通知所有裝置同步 =================
+    async function handleCloudUploads(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(f.name));
+      if (files.length === 0) {
+        alert('請選擇有效的音訊檔案（MP3、WAV、M4A 等）');
+        return;
+      }
+
+      const maxBytes = 15 * 1024 * 1024;
+      cloudUploadInput.disabled = true;
+      cloudUploadBtnLabel.classList.add('opacity-60', 'pointer-events-none');
+      uploadStatusBanner.classList.remove('hidden');
+
+      let successCount = 0;
+      const failList = [];
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file.size > maxBytes) {
+          failList.push(`${file.name}（超過 15MB 限制）`);
+          continue;
+        }
+
+        cloudUploadBtnText.textContent = `⏳ 上傳中 (${i + 1}/${files.length})`;
+        uploadStatusBanner.textContent = `☁️ 正在上傳「${file.name}」至 Google 雲端硬碟 (${i + 1}/${files.length})，請稍候...`;
+
+        try {
+          const base64 = await fileToBase64(file);
+          const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+          const hotkey = getNextAvailableHotkey([...cloudTracks, ...localTracks]);
+
+          const res = await fetch(GAS_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'uploadAudio',
+              fileName: file.name,
+              title: cleanTitle,
+              mimeType: file.type || 'audio/mpeg',
+              base64,
+              hotkey,
+              color: 'sky'
+            })
+          });
+
+          const result = await res.json();
+          if (result.status !== 'success') {
+            throw new Error(result.message || '後端回傳錯誤');
+          }
+          successCount++;
+        } catch (err) {
+          failList.push(`${file.name}（${err.message}）`);
+        }
+      }
+
+      if (successCount > 0) {
+        await initApp();
+        sendSyncCommand('REFRESH_PLAYLIST');
+      }
+
+      cloudUploadInput.disabled = false;
+      cloudUploadBtnLabel.classList.remove('opacity-60', 'pointer-events-none');
+      cloudUploadBtnText.textContent = '☁️ 上傳雲端同步';
+
+      if (failList.length > 0) {
+        uploadStatusBanner.className = 'bg-rose-950/90 border-b border-rose-500/50 px-4 py-2 text-center text-xs text-rose-200 font-medium';
+        uploadStatusBanner.textContent = `完成 ${successCount} 首；失敗 ${failList.length} 首：${failList.join('、')}`;
+      } else {
+        uploadStatusBanner.className = 'bg-emerald-950/90 border-b border-emerald-500/50 px-4 py-2 text-center text-xs text-emerald-200 font-medium';
+        uploadStatusBanner.textContent = `✅ 已成功上傳 ${successCount} 首至雲端硬碟，並已通知同頻道所有電腦與平板同步歌單！`;
+        setTimeout(() => {
+          uploadStatusBanner.classList.add('hidden');
+          uploadStatusBanner.className = 'hidden bg-sky-950/90 border-b border-sky-500/50 px-4 py-2 text-center text-xs text-sky-200 font-medium';
+        }, 4500);
+      }
+    }
+
+    cloudUploadInput.onchange = (e) => {
+      handleCloudUploads(e.target.files);
+      e.target.value = '';
+    };
+
     const dropOverlay = document.getElementById('dropOverlay');
     window.addEventListener('dragover', (e) => {
+      if (draggedTrackId) return;
       e.preventDefault();
       dropOverlay.classList.remove('hidden');
       dropOverlay.classList.add('flex');
@@ -674,6 +850,7 @@
       }
     });
     window.addEventListener('drop', (e) => {
+      if (draggedTrackId) return;
       e.preventDefault();
       dropOverlay.classList.add('hidden');
       dropOverlay.classList.remove('flex');
@@ -683,7 +860,7 @@
     });
 
     clearLocalBtn.onclick = async () => {
-      if (!confirm('確定要清空所有從電腦匯入的本機音檔嗎？')) return;
+      if (!confirm('確定要清空所有從電腦匯入的本機音檔嗎？（不會刪除雲端歌單）')) return;
       await clearAllLocalDB();
       localTracks = [];
       if (currentTrack && currentTrack.isLocal) triggerStopAll();
@@ -787,7 +964,7 @@
     }
 
     function syncAllTracks() {
-      allTracks = [...localTracks, ...cloudTracks];
+      allTracks = applyCustomOrder([...localTracks, ...cloudTracks]);
       clearLocalBtn.classList.toggle('hidden', localTracks.length === 0);
       renderCategories();
       applyFilter();
@@ -841,7 +1018,7 @@
       padGridEl.classList.remove('hidden');
       padGridEl.innerHTML = '';
 
-      filteredTracks.forEach(track => {
+      filteredTracks.forEach((track, displayIndex) => {
         const isPlayingLocal = currentTrack && currentTrack.id === track.id && !audio.paused;
         const isPlayingRemote = deviceRole === 'remote' && remoteStatusCache && remoteStatusCache.trackId === track.id && remoteStatusCache.isPlaying;
         const isPlaying = isPlayingLocal || isPlayingRemote;
@@ -851,10 +1028,50 @@
         const isCached = track.isLocal || preloadedCache.has(cacheKey);
 
         const pad = document.createElement('div');
-        pad.className = `relative p-3.5 rounded-xl border-2 text-left flex flex-col justify-between min-h-[144px] cursor-pointer transition active:scale-95 ${colorStyle} ${
-          isPlaying ? 'playing-pad ring-2 ring-sky-400 border-sky-400' : ''
-        }`;
-        pad.onclick = () => triggerTrack(track);
+        pad.className = `relative p-3.5 rounded-xl border-2 text-left flex flex-col justify-between min-h-[144px] transition ${colorStyle} ${
+          isPlaying && !isSortMode ? 'playing-pad ring-2 ring-sky-400 border-sky-400' : ''
+        } ${isSortMode ? 'cursor-move border-dashed ring-1 ring-sky-500/50' : 'cursor-pointer active:scale-95'}`;
+
+        pad.onclick = () => {
+          if (isSortMode) return;
+          triggerTrack(track);
+        };
+
+        pad.draggable = isSortMode;
+        if (isSortMode) {
+          pad.ondragstart = (e) => {
+            draggedTrackId = track.id;
+            e.dataTransfer.effectAllowed = 'move';
+            pad.classList.add('opacity-50');
+          };
+          pad.ondragend = () => {
+            draggedTrackId = null;
+            pad.classList.remove('opacity-50');
+          };
+          pad.ondragover = (e) => {
+            e.preventDefault();
+            if (draggedTrackId && draggedTrackId !== track.id) {
+              pad.classList.add('ring-2', 'ring-amber-400');
+            }
+          };
+          pad.ondragleave = () => {
+            pad.classList.remove('ring-2', 'ring-amber-400');
+          };
+          pad.ondrop = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            pad.classList.remove('ring-2', 'ring-amber-400');
+            if (!draggedTrackId || draggedTrackId === track.id) return;
+            const ids = allTracks.map(t => t.id);
+            const fromIdx = ids.indexOf(draggedTrackId);
+            const toIdx = ids.indexOf(track.id);
+            if (fromIdx === -1 || toIdx === -1) return;
+            const [moved] = ids.splice(fromIdx, 1);
+            ids.splice(toIdx, 0, moved);
+            draggedTrackId = null;
+            saveTrackOrder(ids);
+          };
+        }
 
         const topBar = document.createElement('div');
         topBar.className = 'w-full flex items-center justify-between gap-1.5';
@@ -862,12 +1079,19 @@
         const leftBadges = document.createElement('div');
         leftBadges.className = 'flex items-center gap-1.5';
 
+        if (isSortMode) {
+          const orderNum = document.createElement('span');
+          orderNum.className = 'px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-sky-500 text-slate-950';
+          orderNum.textContent = `#${displayIndex + 1}`;
+          leftBadges.appendChild(orderNum);
+        }
+
         const hotkeyBadge = document.createElement('span');
         hotkeyBadge.className = 'px-2 py-0.5 text-xs font-mono font-bold rounded bg-black/50 border border-white/25 text-white';
         hotkeyBadge.textContent = track.hotkey || '無按鍵';
         leftBadges.appendChild(hotkeyBadge);
 
-        if (isCached && deviceRole !== 'remote') {
+        if (isCached && deviceRole !== 'remote' && !isSortMode) {
           const readyBadge = document.createElement('span');
           readyBadge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-medium';
           readyBadge.textContent = '⚡就緒';
@@ -952,6 +1176,37 @@
         pad.appendChild(topBar);
         pad.appendChild(infoDiv);
         pad.appendChild(urlBox);
+
+        if (isSortMode) {
+          const globalIdx = allTracks.findIndex(t => t.id === track.id);
+          const moveBar = document.createElement('div');
+          moveBar.className = 'flex items-center justify-between gap-2 mt-2 pt-2 border-t border-sky-500/30';
+
+          const leftBtn = document.createElement('button');
+          leftBtn.type = 'button';
+          leftBtn.disabled = globalIdx <= 0;
+          leftBtn.className = 'flex-1 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/40 disabled:opacity-30 disabled:cursor-not-allowed text-sky-300 text-xs font-bold transition';
+          leftBtn.textContent = '◀ 往前移';
+          leftBtn.onclick = (e) => {
+            e.stopPropagation();
+            moveTrack(track.id, -1);
+          };
+
+          const rightBtn = document.createElement('button');
+          rightBtn.type = 'button';
+          rightBtn.disabled = globalIdx >= allTracks.length - 1;
+          rightBtn.className = 'flex-1 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/40 disabled:opacity-30 disabled:cursor-not-allowed text-sky-300 text-xs font-bold transition';
+          rightBtn.textContent = '往後移 ▶';
+          rightBtn.onclick = (e) => {
+            e.stopPropagation();
+            moveTrack(track.id, 1);
+          };
+
+          moveBar.appendChild(leftBtn);
+          moveBar.appendChild(rightBtn);
+          pad.appendChild(moveBar);
+        }
+
         padGridEl.appendChild(pad);
       });
     }
@@ -1091,11 +1346,9 @@
       }
     }
 
-    // 使用者點擊曲目卡片或按快捷鍵時呼叫
     async function triggerTrack(track) {
       if (!track) return;
 
-      // 廣播 PLAY 指令給所有連線裝置
       sendSyncCommand('PLAY', {
         trackId: track.id,
         title: track.title,
@@ -1105,7 +1358,6 @@
       });
 
       if (deviceRole === 'remote') {
-        // 平板純遙控模式：本機不出聲，僅更新 UI 顯示已發送指令
         currentTrack = track;
         document.getElementById('playerTitle').textContent =
           `${track.hotkey ? `[${track.hotkey}] ` : ''}${track.title}`;
@@ -1183,6 +1435,8 @@
         triggerFadeOut();
         return;
       }
+
+      if (isSortMode) return;
 
       const matchedTrack =
         filteredTracks.find(t => t.hotkey === key) ||
@@ -1298,7 +1552,6 @@
       }
     };
 
-    // 啟動連線與歌單載入
     connectFirebaseRoom();
     initApp();
   </script>
